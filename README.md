@@ -26,7 +26,7 @@ npm install use-persisting-state-for-react-table @tanstack/react-table react
 | Package                 | Range    | Kind                                    |
 | ----------------------- | -------- | --------------------------------------- |
 | `react`                 | `>=18`   | peer dependency                         |
-| `@tanstack/react-table` | `^9.3.1` | peer dependency                         |
+| `@tanstack/react-table` | `^9`     | peer dependency                         |
 | `effect`                | `^4`     | dependency, installed for you (internal) |
 
 Everything is exported from the package root.

@@ -34,7 +34,7 @@ describe("published package", () => {
     expect(Object.keys(manifest.dependencies)).toEqual(["effect"]);
     expect(manifest.dependencies.effect).toMatch(/^\^4\./);
     expect(manifest.peerDependencies).toEqual({
-      "@tanstack/react-table": expect.stringMatching(/^\^9\./),
+      "@tanstack/react-table": "^9",
       react: ">=18",
     });
   });
