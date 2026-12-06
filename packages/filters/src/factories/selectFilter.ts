@@ -1,10 +1,10 @@
 import type { Codec } from "@upsrt/persistence";
 import { Schema } from "effect";
 import { defineFilter, type Filter, type FilterOptions } from "../filter.ts";
-import { type ResolvedOptions, optionsOf, type Resolver, type ResolverOptions } from "../resolver.ts";
+import { optionsOf, type Resolver, type ResolverOptions } from "../resolver.ts";
+import { isOption, optionCodec, type SelectValue } from "./selectOption.ts";
 
-/** A value a select Filter can hold: one of its options. */
-export type SelectValue = string | number;
+export type { SelectValue } from "./selectOption.ts";
 
 export interface SelectFilterOptions<Id extends string, V extends SelectValue>
   extends FilterOptions<Id, V>,
@@ -12,19 +12,6 @@ export interface SelectFilterOptions<Id extends string, V extends SelectValue>
   /** The values the user can pick from. */
   readonly options: Resolver<V>;
 }
-
-/** Is `value` one of the options supplied right now? */
-export const isOption = <V>(options: ResolvedOptions<V>, value: unknown): value is V => options.current().includes(value as V);
-
-/**
- * Saves an option as its string form, and restores it as the option with that
- * string form, so a number option comes back as a number and a string option
- * that looks like a number stays a string.
- */
-export const optionCodec = <V extends SelectValue>(options: ResolvedOptions<V>) => ({
-  encode: (value: V): string => String(value),
-  decode: (raw: string): V | string => options.current().find((option) => String(option) === raw) ?? raw,
-});
 
 /** Declares a Filter whose value is one of its options. */
 export const selectFilter = <const Id extends string, const V extends SelectValue>(

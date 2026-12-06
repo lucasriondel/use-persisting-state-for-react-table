@@ -1,8 +1,8 @@
 import type { Codec } from "@upsrt/persistence";
 import { Schema, SchemaGetter } from "effect";
 import { defineFilter, type Filter, type FilterOptions } from "../filter.ts";
-import { type ResolvedOptions, optionsOf, type Resolver, type ResolverOptions } from "../resolver.ts";
-import { isOption, optionCodec, type SelectValue } from "./selectFilter.ts";
+import { optionsOf, type ResolvedOptions, type Resolver, type ResolverOptions } from "../resolver.ts";
+import { isOption, optionCodec, type SelectValue } from "./selectOption.ts";
 
 export interface MultiSelectFilterOptions<Id extends string, V extends SelectValue>
   extends FilterOptions<Id, ReadonlyArray<V>>,

@@ -1,7 +1,7 @@
 import type { Codec } from "@upsrt/persistence";
 import { Schema, SchemaGetter } from "effect";
 import { defineFilter, type Filter, type FilterOptions } from "../filter.ts";
-import { boundedNumber, type NumericBounds, numberCodec, numericSettings } from "./numericFilter.ts";
+import { boundedNumber, type NumericBounds, numberCodec, numericSettings } from "./numberBounds.ts";
 
 /** A numeric range: `[from, to]`, both included, with `from <= to`. */
 export type NumericRange = readonly [from: number, to: number];
