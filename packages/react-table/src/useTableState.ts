@@ -72,18 +72,21 @@ const valuesOf = (filters: ReadonlyArray<AnyFilter>, previous: ColumnFiltersStat
  * status the first time calls the Filter's Resolver.
  */
 const useFilterStatuses = (filters: ReadonlyArray<AnyFilter>): Readonly<Record<string, FilterStatus>> => {
-  const [, settled] = React.useReducer((count: number) => count + 1, 0);
+  const [, rerender] = React.useReducer((count: number) => count + 1, 0);
+  const statuses = filters.map((filter) => [filter.id, filter.status()] as const);
+  const signature = JSON.stringify(statuses);
   React.useEffect(() => {
     let mounted = true;
-    for (const filter of filters) {
-      if (filter.status() === "loading") void filter.settled().then(() => mounted && settled());
-    }
+    // Waits on each Filter rendered as loading, even when its Resolver settled
+    // since that render: `settled()` then resolves at once, and the re-render
+    // reads the new status.
+    filters.forEach((filter, index) => {
+      if (statuses[index]?.[1] === "loading") void filter.settled().then(() => mounted && rerender());
+    });
     return () => {
       mounted = false;
     };
-  }, [filters]);
-  const statuses = filters.map((filter) => [filter.id, filter.status()] as const);
-  const signature = JSON.stringify(statuses);
+  }, [filters, signature]);
   // Kept stable while no status changes.
   return React.useMemo(() => Object.fromEntries(statuses), [signature]);
 };
