@@ -1,196 +1,73 @@
-# Publishing Guide
+# Publishing
 
-This project uses GitHub Actions to automatically publish to NPM. Here's how it works and how to set it up.
+Only `use-persisting-state-for-react-table` (`packages/library`) is published
+to npm. The other workspace packages are `"private": true` and bundled into it
+at build time, so Changesets never versions or publishes them.
 
-## 🚀 How It Works
+## Release flow
 
-The workflow (`/.github/workflows/publish.yml`) automatically:
+1. **Describe the change.** In the pull request, run `bunx changeset`, pick
+   `use-persisting-state-for-react-table` and the bump (patch, minor, major),
+   and commit the generated `.changeset/*.md` file.
+2. **Merge to `main`.** The `Release` workflow
+   (`.github/workflows/release.yml`) runs typecheck and tests, then
+   `changesets/action`:
+   - with pending changesets, it opens or updates a "Release: version packages"
+     pull request. That pull request runs `bun run version-packages`
+     (`changeset version`, then `bun install` to update `bun.lock`): it bumps
+     the version, writes `packages/library/CHANGELOG.md` and deletes the
+     consumed changesets.
+3. **Merge the "Release: version packages" pull request.** The workflow runs
+   again with no changesets left and calls `bun run release`: `bun run build`,
+   then `changeset publish`, which publishes every public package whose version
+   is not on npm yet (with npm provenance) and pushes a git tag for it.
 
-1. **Lints** the code using ESLint
-2. **Type checks** using TypeScript
-3. **Tests** the code using Vitest
-4. **Builds** the project using Rollup
-5. **Bumps the version** (if needed)
-6. **Publishes** to NPM
-7. **Creates a GitHub release**
+`npm publish` runs the package's `prepack` script, which copies the root
+`README.md` and `LICENSE` into `packages/library` so they ship in the tarball.
 
-## 🔧 Setup Required
+## Setup
 
-### 1. NPM Token
+- **`NPM_TOKEN` secret**: an npm automation (or granular, publish-only) token
+  for `use-persisting-state-for-react-table`, under Settings, Secrets and
+  variables, Actions.
+- **Workflow permissions**: Settings, Actions, General: "Read and write
+  permissions" and "Allow GitHub Actions to create and approve pull requests",
+  so the workflow can open the version pull request and push tags.
 
-You need to create an NPM access token and add it to your GitHub repository secrets:
+## Check a release locally
 
-1. Go to [npmjs.com](https://www.npmjs.com/) and log in
-2. Click your profile → "Access Tokens"
-3. Click "Generate New Token" → "Classic Token"
-4. Select "Automation" (for CI/CD)
-5. Copy the token
-6. In your GitHub repo: Settings → Secrets and variables → Actions
-7. Add new secret: `NPM_TOKEN` with your token value
-
-### 2. Repository Settings
-
-Make sure your repository has:
-
-- **Write permissions for GitHub Actions**:
-  - Go to Settings → Actions → General → Workflow permissions
-  - Select "Read and write permissions"
-  - Check "Allow GitHub Actions to create and approve pull requests"
-- **Contents permission**: The workflow needs to push tags and commits back to the repository
-
-## 📦 Version Control
-
-### Automatic Triggers
-
-The workflow runs automatically on pushes to `main` when:
-
-- Files in `lib/` directory change
-- `package.json` changes
-- `tsconfig.json` changes
-- `rollup.config.js` changes
-
-### Manual Triggers
-
-You can manually trigger a release:
-
-1. Go to Actions tab in your GitHub repo
-2. Select "Publish to NPM" workflow
-3. Click "Run workflow"
-4. Choose version bump type:
-   - **patch** (1.0.0 → 1.0.1) - Bug fixes
-   - **minor** (1.0.0 → 1.1.0) - New features
-   - **major** (1.0.0 → 2.0.0) - Breaking changes
-   - **prerelease** (1.0.0 → 1.0.1-0) - Pre-release versions
-
-### Commit Message Control
-
-You can control version bumping with commit messages:
+Nothing here talks to the npm registry:
 
 ```bash
-# Patch version (default)
-git commit -m "fix: resolve URL parsing issue"
-
-# Minor version
-git commit -m "feat: add new URL state hook"
-git commit -m "something [minor]"
-
-# Major version
-git commit -m "feat!: redesign API BREAKING CHANGE: removed old methods"
-git commit -m "something [major]"
-
-# Prerelease
-git commit -m "feat: experimental feature [prerelease]"
+bunx changeset status --verbose        # the bump each package gets
+bun run build
+cd packages/library && npm pack --dry-run   # dist/, README.md, LICENSE, package.json only
 ```
 
-## 🔄 Workflow Steps
+To preview `changeset version`, run `bun run version-packages` in a throwaway
+worktree and discard it.
 
-### 1. Code Quality Checks
+## 1.0.0: manual steps left
 
-- **Linting**: Ensures code follows style guidelines
-- **Type Checking**: Validates TypeScript types
-- **Testing**: Runs all test suites
+The code side of the 1.0.0 release is ready (`.changeset/one-point-oh.md`
+bumps the package to `1.0.0`). These steps are left to the owner:
 
-### 2. Version Management
+1. **Merge** the release-prep pull request (`rewrite/filters` into `main`),
+   after adding the `NPM_TOKEN` secret and the workflow permissions above.
+2. **Release via Changesets**: merge the "Release: version packages" pull
+   request the workflow opens. It publishes `use-persisting-state-for-react-table@1.0.0`.
+   Check https://www.npmjs.com/package/use-persisting-state-for-react-table.
+3. **Deprecate the old packages on npm** with a pointer:
 
-- Automatically detects if version bump is needed
-- Supports semantic versioning (semver)
-- Creates git tags for releases
+   ```bash
+   npm deprecate use-url-state-reacthook "Moved into use-persisting-state-for-react-table (useUrlState): https://github.com/lucasriondel/use-persisting-state-for-react-table"
+   npm deprecate @lucasriondel/use-local-storage-reacthook "Moved into use-persisting-state-for-react-table (useLocalStorageState): https://github.com/lucasriondel/use-persisting-state-for-react-table"
+   ```
 
-### 3. Publishing
-
-- Builds the project
-- Publishes to NPM with public access
-- Creates GitHub release with changelog
-
-### 4. Error Handling
-
-- Fails fast if any step fails
-- Provides clear error messages
-- Notifies about common setup issues
-
-## 📝 Best Practices
-
-### Before Publishing
-
-1. Ensure all tests pass locally: `pnpm test`
-2. Check linting: `pnpm lint`
-3. Verify build works: `pnpm build`
-4. Review changes in the `lib/` directory
-
-### Version Strategy
-
-- **Patch**: Bug fixes, typos, minor improvements
-- **Minor**: New features that don't break existing code
-- **Major**: Breaking changes that require users to update their code
-- **Prerelease**: Experimental features or beta versions
-
-### Security
-
-- Never commit NPM tokens to the repository
-- Use repository secrets for all sensitive data
-- Regularly rotate access tokens
-
-## 🐛 Troubleshooting
-
-### Common Issues
-
-**"NPM_TOKEN secret not set"**
-
-- Add NPM_TOKEN to repository secrets
-
-**"Package name already exists"**
-
-- The package name in `package.json` conflicts with existing NPM package
-- Change the name or use scoped packages (`@username/package-name`)
-
-**"Tests failed"**
-
-- Fix failing tests before publishing
-- Check test output in Actions logs
-
-**"Build failed"**
-
-- Check TypeScript errors
-- Verify all dependencies are installed
-- Review build configuration
-
-**"Version already exists"**
-
-- The version in `package.json` is already published
-- The workflow will automatically bump the version
-
-### Getting Help
-
-1. Check the Actions logs for detailed error messages
-2. Verify all required secrets are set
-3. Ensure repository permissions are correct
-4. Test locally before pushing
-
-## 🎯 Example Usage
-
-```bash
-# Quick patch release
-git add .
-git commit -m "fix: resolve edge case in URL parsing"
-git push origin main
-# → Automatically publishes patch version
-
-# Feature release
-git add .
-git commit -m "feat: add debouncing support [minor]"
-git push origin main
-# → Automatically publishes minor version
-
-# Manual release
-# Go to GitHub Actions → Run workflow → Select version type
-```
-
-## 📊 Release Notes
-
-Each release automatically creates:
-
-- Git tag (e.g., `v1.2.3`)
-- GitHub release with changelog
-- NPM package publication
-
-The workflow ensures your package is always in sync across Git tags, GitHub releases, and NPM versions.
+4. **Archive both old GitHub repos**, `lucasriondel/use-url-state-reacthook`
+   and `lucasriondel/use-local-storage-reacthook`, with a pointer: add a note
+   at the top of each README ("Moved into
+   [use-persisting-state-for-react-table](https://github.com/lucasriondel/use-persisting-state-for-react-table)"),
+   set the repo description to the same, then archive it (Settings, Danger
+   Zone, Archive this repository, or
+   `gh repo archive lucasriondel/use-url-state-reacthook`).

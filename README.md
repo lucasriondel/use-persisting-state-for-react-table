@@ -1,820 +1,406 @@
-# 📊 usePersistingStateForReactTable
+# use-persisting-state-for-react-table
 
-A powerful React hook for managing TanStack Table state with automatic persistence across page reloads and browser sessions. Seamlessly persist table configurations including pagination, sorting, filtering, column visibility, and row selection using URL parameters or localStorage with full TypeScript support.
+Persist [TanStack Table v9](https://tanstack.com/table) filters in the URL or in
+local storage. Declare each Filter with a small factory, spread one hook's
+result into `useTable`, and the table's column filters survive reloads, shared
+links and back/forward navigation.
 
-[![TypeScript](https://img.shields.io/badge/TypeScript-ready-blue.svg)](https://www.typescriptlang.org/)
-[![MIT License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![React](https://img.shields.io/badge/react-%3E%3D16.8.0-blue.svg)](https://reactjs.org/)
-[![TanStack Table](https://img.shields.io/badge/TanStack%20Table-v8-orange.svg)](https://tanstack.com/table)
+- One factory per filter type: text, select, multi-select, number, number
+  range, date, date range, boolean and custom.
+- Saved values are checked when read back: invalid or stale values are dropped
+  from the table and from storage.
+- Options can come from a static list, a function, or an async function
+  (detected automatically).
+- Plain TypeScript API. Filter value types are inferred from the factories.
 
-## ✨ Features
+The library is a state manager, not a row filter: it hands typed values to
+TanStack's `columnFilters`. Client-side tables keep their own `filterFn`;
+server-side tables send `columnFilters` to their API.
 
-- 🎯 **Type-safe** - Full TypeScript support with generic types for table data
-- 🔄 **Automatic persistence** - State changes are persisted instantly to URL or localStorage
-- 📋 **Complete table state** - Handles pagination, sorting, filters, column visibility, global filter, and row selection
-- 🌐 **Flexible storage** - Choose URL parameters or localStorage for each state aspect
-- 🚀 **Optimistic updates** - Support for async filter validation with optimistic update
-- 📦 **Custom filter codecs** - Define custom serialization for complex filter types
-- 🎨 **Filter variants** - Built-in support for text, select, date, number, and range filters
-- ⚡ **Performance optimized** - Efficient state management with minimal re-renders
-- 🪶 **Lightweight** - Minimal dependencies focused on React Table integration
-
-## 📦 Installation
+## Install
 
 ```bash
-# Using npm
-npm install use-persisting-state-for-react-table
-
-# Using yarn
-yarn add use-persisting-state-for-react-table
-
-# Using pnpm
-pnpm add use-persisting-state-for-react-table
+npm install use-persisting-state-for-react-table @tanstack/react-table react
 ```
 
-### Peer Dependencies
+| Package                 | Range    | Kind                                    |
+| ----------------------- | -------- | --------------------------------------- |
+| `react`                 | `>=18`   | peer dependency                         |
+| `@tanstack/react-table` | `^9`     | peer dependency                         |
+| `effect`                | `^4`     | dependency, installed for you (internal) |
 
-This hook requires the following peer dependencies:
+Everything is exported from the package root.
 
-```bash
-npm install @tanstack/react-table react react-dom
-```
-
-## 🚀 Quick Start
+## Quick start
 
 ```tsx
-import { useState } from "react";
-import { usePersistingStateForReactTable } from "use-persisting-state-for-react-table";
 import {
-  useReactTable,
-  getCoreRowModel,
-  ColumnDef,
+  columnFilteringFeature,
+  createColumnHelper,
+  createFilteredRowModel,
+  tableFeatures,
+  useTable,
 } from "@tanstack/react-table";
+import { filterFn, selectFilter, textFilter, useTableState } from "use-persisting-state-for-react-table";
 
-interface User {
-  id: string;
-  name: string;
-  role: string;
-  status: "active" | "inactive";
-}
+type Person = { name: string; status: "active" | "inactive" };
 
-const columns: ColumnDef<User>[] = [
-  {
-    accessorKey: "name",
-    header: "Name",
-  },
-  {
-    accessorKey: "role",
-    header: "Role",
-    meta: {
-      filter: {
-        variant: "select",
-        persistenceStorage: "url",
-        options: [
-          { value: "admin", label: "Admin" },
-          { value: "user", label: "User" },
-          { value: "guest", label: "Guest" },
-        ],
-      },
-    },
-  },
-  {
-    accessorKey: "status",
-    header: "Status",
-  },
-];
+// Each Filter drives the column with the same id and is saved under that id.
+const name = textFilter({ id: "name" });
+const status = selectFilter({ id: "status", options: ["active", "inactive"] });
+const filters = [name, status];
 
-function UsersTable() {
-  const {
-    state,
-    handlers,
-    resetPagination,
-    hasFinishedProcessingAsyncFilters,
-  } = usePersistingStateForReactTable({
-    columns,
-    persistence: {
-      urlNamespace: "users-table",
-      pagination: {
-        pageIndex: { persistenceStorage: "url" },
-        pageSize: { persistenceStorage: "url" },
-      },
-      sorting: { persistenceStorage: "url" },
-      globalFilter: { persistenceStorage: "url", key: "search" },
-      columnVisibility: { persistenceStorage: "localStorage" },
-    },
-  });
+const features = tableFeatures({ columnFilteringFeature, filteredRowModel: createFilteredRowModel() });
+const ch = createColumnHelper<typeof features, Person>();
+const columns = ch.columns([
+  ch.accessor("name", {
+    // `value` is typed from the Filter: a string here.
+    filterFn: filterFn(name, (row, columnId, value) =>
+      String(row.getValue(columnId)).toLowerCase().includes(value.toLowerCase()),
+    ),
+  }),
+  ch.accessor("status", {
+    filterFn: filterFn(status, (row, columnId, value) => row.getValue(columnId) === value),
+  }),
+]);
 
-  const [data, setData] = useState<User[]>([]);
-
-  const table = useReactTable({
-    data,
-    columns,
-    state,
-    ...handlers,
-    getCoreRowModel: getCoreRowModel(),
-    // ... other table configuration
-  });
-
-  return <div>{/* Your table UI */}</div>;
-}
-```
-
-Your table state will automatically persist across page reloads!
-
-## 📚 API Reference
-
-### `usePersistingStateForReactTable(options)`
-
-Returns an object with state values, handlers, and utility functions:
-
-- **State object**: Contains all current table state (`pagination`, `sorting`, `columnFilters`, `columnVisibility`, `globalFilter`, `rowSelection`)
-- **Handlers object**: Contains event handlers for React Table integration (`onPaginationChange`, `onSortingChange`, `onColumnFiltersChange`, `onColumnVisibilityChange`, `onGlobalFilterChange`, `onRowSelectionChange`)
-- **Utility functions**: `resetPagination` for resetting pagination
-- **Async completion indicator**: `hasFinishedProcessingAsyncFilters` boolean for tracking filter validation
-
-#### Parameters
-
-| Parameter | Type                            | Description                                 |
-| --------- | ------------------------------- | ------------------------------------------- |
-| `options` | `PersistingTableOptions<TData>` | Configuration options for table persistence |
-
-#### Main Options
-
-| Option               | Type                 | Default | Description                                                            |
-| -------------------- | -------------------- | ------- | ---------------------------------------------------------------------- |
-| `columns`            | `ColumnDef<TData>[]` | -       | Array of column definitions for the table                              |
-| `automaticPageReset` | `boolean`            | `true`  | Automatically resets page index to 0 when filters/global filter change |
-| `initialState`       | `InitialState`       | `{}`    | Initial state values for table features                                |
-| `persistence`        | `PersistenceConfig`  | `{}`    | Configuration for state persistence behavior                           |
-
-#### Initial State Configuration
-
-| Option             | Type                                    | Default                        | Description                          |
-| ------------------ | --------------------------------------- | ------------------------------ | ------------------------------------ |
-| `columnVisibility` | `Record<string, boolean>`               | `{}`                           | Initial visibility state for columns |
-| `columnFilters`    | `Array<{id: string, value: any}>`       | `[]`                           | Initial column filter values         |
-| `globalFilter`     | `string`                                | `""`                           | Initial global filter value          |
-| `rowSelection`     | `Record<string, boolean>`               | `{}`                           | Initial row selection state          |
-| `sorting`          | `Array<{id: string, desc: boolean}>`    | `[]`                           | Initial sorting configuration        |
-| `pagination`       | `{pageIndex: number, pageSize: number}` | `{pageIndex: 0, pageSize: 10}` | Initial pagination state             |
-
-#### Persistence Configuration
-
-| Option                    | Type                 | Default        | Description                                            |
-| ------------------------- | -------------------- | -------------- | ------------------------------------------------------ |
-| `urlNamespace`            | `string`             | `undefined`    | Namespace prefix for URL parameters to avoid conflicts |
-| `localStorageKey`         | `string`             | `"data-table"` | Key for localStorage persistence                       |
-| `pagination`              | `PaginationConfig`   | Disabled       | Pagination persistence settings                        |
-| `sorting`                 | `SortingConfig`      | Disabled       | Sorting state persistence                              |
-| `columnVisibility`        | `VisibilityConfig`   | Disabled       | Column visibility persistence                          |
-| `globalFilter`            | `GlobalFilterConfig` | Disabled       | Global filter persistence                              |
-| `rowSelection`            | `RowSelectionConfig` | Disabled       | Row selection persistence                              |
-| `filters.optimisticAsync` | `boolean`            | `false`        | Enable optimistic updates for async filter validation  |
-
-#### PaginationConfig
-
-| Option                         | Type                      | Default       | Description                                                                                                                                                           |
-| ------------------------------ | ------------------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pageIndex.persistenceStorage` | `"url" \| "localStorage"` | Required      | Where to persist the current page index                                                                                                                               |
-| `pageIndex.key`                | `string`                  | `"pageIndex"` | Key name for pageIndex persistence                                                                                                                                    |
-| `pageSize.persistenceStorage`  | `"url" \| "localStorage"` | Required      | Where to persist the page size                                                                                                                                        |
-| `pageSize.key`                 | `string`                  | `"pageSize"`  | Key name for pageSize persistence                                                                                                                                     |
-| `pageSize.allowedPageSizes`    | `number[]`                | `undefined`   | Optional array of allowed page size values. When provided, persisted page sizes are validated against this array. Invalid values fallback to the first allowed value. |
-
-#### SortingConfig
-
-| Option                | Type                      | Default              | Description                       |
-| --------------------- | ------------------------- | -------------------- | --------------------------------- |
-| `persistenceStorage`  | `"url" \| "localStorage"` | Required             | Where to persist sorting state    |
-| `sortingColumnKey`    | `string`                  | `"sortingColumn"`    | Key name for the sorted column ID |
-| `sortingDirectionKey` | `string`                  | `"sortingDirection"` | Key name for the sort direction   |
-
-#### VisibilityConfig
-
-| Option               | Type                      | Default              | Description                              |
-| -------------------- | ------------------------- | -------------------- | ---------------------------------------- |
-| `persistenceStorage` | `"url" \| "localStorage"` | Required             | Where to persist column visibility state |
-| `key`                | `string`                  | `"columnVisibility"` | Key name for persistence                 |
-
-#### GlobalFilterConfig
-
-| Option               | Type                      | Default          | Description                          |
-| -------------------- | ------------------------- | ---------------- | ------------------------------------ |
-| `persistenceStorage` | `"url" \| "localStorage"` | Required         | Where to persist global filter state |
-| `key`                | `string`                  | `"globalFilter"` | Key name for persistence             |
-
-#### RowSelectionConfig
-
-| Option               | Type                      | Default          | Description                          |
-| -------------------- | ------------------------- | ---------------- | ------------------------------------ |
-| `persistenceStorage` | `"url" \| "localStorage"` | Required         | Where to persist row selection state |
-| `key`                | `string`                  | `"rowSelection"` | Key name for persistence             |
-
-#### Return Object
-
-| Property                            | Type                        | Description                                                           |
-| ----------------------------------- | --------------------------- | --------------------------------------------------------------------- |
-| `state`                             | `TableState`                | Object containing all current table state values                      |
-| `state.pagination`                  | `PaginationState`           | Current pagination state                                              |
-| `state.sorting`                     | `SortingState`              | Current sorting state                                                 |
-| `state.columnFilters`               | `ColumnFiltersState`        | Current column filters state                                          |
-| `state.columnVisibility`            | `VisibilityState`           | Current column visibility state                                       |
-| `state.globalFilter`                | `string`                    | Current global filter state                                           |
-| `state.rowSelection`                | `RowSelectionState`         | Current row selection state                                           |
-| `handlers`                          | `TableHandlers`             | Object containing handler functions for React Table                   |
-| `handlers.onPaginationChange`       | `(updater) => void`         | Handler for pagination changes with automatic persistence             |
-| `handlers.onSortingChange`          | `(updater) => void`         | Handler for sorting changes with automatic persistence                |
-| `handlers.onColumnFiltersChange`    | `(updater) => void`         | Handler for column filter changes with automatic persistence          |
-| `handlers.onColumnVisibilityChange` | `(updater) => void`         | Handler for column visibility changes with automatic persistence      |
-| `handlers.onGlobalFilterChange`     | `(updater: string) => void` | Handler for global filter changes with automatic persistence          |
-| `handlers.onRowSelectionChange`     | `(updater) => void`         | Handler for row selection changes with automatic persistence          |
-| `resetPagination`                   | `() => void`                | Function to reset pagination to first page while preserving page size |
-| `hasFinishedProcessingAsyncFilters` | `boolean`                   | Indicates whether async filter validation and cleanup has completed   |
-
-## 🎯 Examples
-
-### Basic Usage with URL Persistence
-
-```tsx
-import { usePersistingStateForReactTable } from "use-persisting-state-for-react-table";
-import { useReactTable, getCoreRowModel } from "@tanstack/react-table";
-
-function BasicTable() {
-  const { state, handlers, hasFinishedProcessingAsyncFilters } =
-    usePersistingStateForReactTable({
-      columns,
-      persistence: {
-        urlNamespace: "products",
-        pagination: {
-          pageIndex: { persistenceStorage: "url", key: "page" },
-          pageSize: { persistenceStorage: "url", key: "size" },
-        },
-        sorting: { persistenceStorage: "url" },
-        globalFilter: { persistenceStorage: "url", key: "search" },
-      },
-    });
-
-  const table = useReactTable({
-    data,
-    columns,
-    state,
-    ...handlers,
-    getCoreRowModel: getCoreRowModel(),
-  });
-}
-```
-
-### Custom Filter Variants with Persistence
-
-```tsx
-const columns: ColumnDef<Product>[] = [
-  {
-    accessorKey: "name",
-    header: "Product Name",
-    meta: {
-      filter: {
-        variant: "text",
-        persistenceStorage: "url",
-      },
-    },
-  },
-  {
-    accessorKey: "category",
-    header: "Category",
-    meta: {
-      filter: {
-        variant: "multiSelect",
-        persistenceStorage: "localStorage",
-        options: [
-          { value: "electronics", label: "Electronics" },
-          { value: "clothing", label: "Clothing" },
-          { value: "books", label: "Books" },
-        ],
-      },
-    },
-  },
-  {
-    accessorKey: "price",
-    header: "Price",
-    meta: {
-      filter: {
-        variant: "numberRange",
-        persistenceStorage: "url",
-        min: 0,
-        max: 1000,
-        step: 10,
-      },
-    },
-  },
-  {
-    accessorKey: "createdAt",
-    header: "Created Date",
-    meta: {
-      filter: {
-        variant: "dateRange",
-        persistenceStorage: "url",
-        fromDate: new Date(2020, 0, 1),
-        toDate: new Date(),
-      },
-    },
-  },
-];
-```
-
-### Custom Serialization for Complex Filters
-
-```tsx
-const columns: ColumnDef<User>[] = [
-  {
-    accessorKey: "tags",
-    header: "Tags",
-    meta: {
-      filter: {
-        variant: "multiSelect",
-        persistenceStorage: "url",
-        codec: {
-          // Custom URL serialization for array of tags
-          parse: (str: string) => str.split(",").filter(Boolean),
-          format: (tags: string[]) => tags.join(","),
-        },
-        options: tagOptions,
-      },
-    },
-  },
-  {
-    accessorKey: "preferences",
-    header: "User Preferences",
-    meta: {
-      filter: {
-        variant: "text",
-        persistenceStorage: "localStorage",
-        codec: {
-          // Store complex objects in localStorage
-          parse: (str: string) => JSON.parse(str),
-          format: (obj: any) => JSON.stringify(obj),
-        },
-      },
-    },
-  },
-];
-```
-
-### Page Size Validation
-
-You can restrict the allowed page sizes to prevent users from setting arbitrary values through URL manipulation or localStorage tampering:
-
-```tsx
-import { usePersistingStateForReactTable } from "use-persisting-state-for-react-table";
-
-function TableWithValidatedPageSize() {
-  const { state, handlers, hasFinishedProcessingAsyncFilters } =
-    usePersistingStateForReactTable({
-      columns,
-      persistence: {
-        urlNamespace: "products",
-        pagination: {
-          pageIndex: { persistenceStorage: "url" },
-          pageSize: {
-            persistenceStorage: "url",
-            // Only allow these specific page sizes
-            allowedPageSizes: [10, 25, 50, 100],
-          },
-        },
-      },
-    });
-
-  const table = useReactTable({
-    data,
-    columns,
-    state,
-    ...handlers,
-    getCoreRowModel: getCoreRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
-  });
+export function People({ data }: { data: Person[] }) {
+  const tableState = useTableState({ filters });
+  const table = useTable({ features, columns, data, ...tableState });
+  const nameColumn = table.getColumn("name");
 
   return (
-    <div>
-      {/* Your table implementation */}
-
-      {/* Page size selector with only allowed values */}
-      <select
-        value={state.pagination.pageSize}
-        onChange={(e) => table.setPageSize(Number(e.target.value))}
-      >
-        <option value={10}>10 per page</option>
-        <option value={25}>25 per page</option>
-        <option value={50}>50 per page</option>
-        <option value={100}>100 per page</option>
-      </select>
-    </div>
+    <>
+      <input
+        value={(nameColumn?.getFilterValue() as string | undefined) ?? ""}
+        onChange={(event) => nameColumn?.setFilterValue(event.target.value)}
+      />
+      <ul>
+        {table.getRowModel().rows.map((row) => (
+          <li key={row.id}>{row.original.name}</li>
+        ))}
+      </ul>
+    </>
   );
 }
 ```
 
-**How it works:**
+Typing "ad" in the input sets the URL to `?name=ad`. Reloading the page
+restores the filter. Clearing the input removes the search param.
 
-- When `allowedPageSizes` is provided, any persisted page size is validated against this array
-- If a user tries to set `?pageSize=15` in the URL but only `[10, 25, 50, 100]` are allowed, it will automatically fallback to `10` (the first allowed value)
-- This prevents URL manipulation and ensures your UI components (like page size selectors) stay in sync
-- When `allowedPageSizes` is not provided, no validation occurs (backward compatible behavior)
+## `useTableState`
 
-## 🔧 Advanced Configuration
+`useTableState(options)` takes:
 
-### Async Filters
+| Option            | Default        | Meaning                                                                 |
+| ----------------- | -------------- | ----------------------------------------------------------------------- |
+| `filters`         | `[]`           | The Filters, each declared by a factory.                                |
+| `storage`         | `"url"`        | Where Filters are saved unless a Filter sets its own `storage`.         |
+| `urlNamespace`    | none           | Prefix for search params, then named `${urlNamespace}.${filterId}`.     |
+| `localStorageKey` | `"data-table"` | The local storage key that every Filter saved in local storage shares. |
 
-The hook provides a way to automatically validate filters values for `multi-select` or `select` variants based on values defined on the `columns` array. Those values can come asynchronously from an API and be validated after the first render.
+It returns a `TableState`, to spread into `useTable` options:
 
-The `hasFinishedProcessingAsyncFilters` return value helps you know when all async filter validation and cleanup has completed:
+- `state.columnFilters`: the controlled column filters, read from storage.
+- `onColumnFiltersChange`: saves each Filter's new value.
+- `filterStatus`: each Filter's options status by Filter id (see
+  [Async Resolvers](#async-resolvers)).
 
-```tsx
-  const { data: filtersFromApi, isLoading: isFiltersLoading } = useQuery({
-    queryKey: ["filters"],
-    queryFn: () => fetchFilters(),
-    enabled: true,
-  });
+Each change is checked by its Filter: an empty or invalid value (an empty
+string, a select value not among the options, a number out of bounds) removes
+the Filter's value from storage. Column filters of columns without a Filter are
+kept in memory only. A list of Filters declared inline in the component is
+fine: the hook keeps each Filter from one render to the next while its
+declaration (id, column, storage, codec, bounds, options) is the same, and
+follows a change to it. Functions (codecs, Resolvers) are compared by their
+source code: swapping one for another is followed, but an inline function that
+reads other variables over time is not. Declare such a Filter outside the
+component, or give it a different `id` when its function changes.
 
-  const columns: ColumnDef<User>[] = useMemo(
-    () => [
-      ...
-      {
-        accessorKey: "role",
-        id: "Role",
-        meta: {
-          filter: {
-            isLoading: isFiltersLoading,
-            variant: "multiSelect",
-            options: filtersFromApi?.roles,
-            codec: {
-              parse: (value) => value.split(","),
-              format: (value: string[]) => value.join(",")
-            },
-            persistenceStorage: "url"
-          },
-        }
-      },
-      ...
-  , [filtersFromApi, filtersLoading])
+## Filter factories
 
-  const { state, handlers, hasFinishedProcessingAsyncFilters } = usePersistingStateForReactTable({
-    columns,
-    ...
-  });
-```
+Every factory takes these options:
 
-If the API gives to us the roles `admin`, `user` and `manager` for example, and when loading the page we have this query param `?role=admin,WRONG-ROLE`, this is what's going to happen:
+| Option    | Meaning                                                              |
+| --------- | -------------------------------------------------------------------- |
+| `id`      | Names the Filter, and the key its value is saved under.              |
+| `column`  | The column this Filter drives, when it is not the column named `id`. |
+| `codec`   | Replaces the built-in codec (see [Codecs](#codecs)).                 |
+| `storage` | `"url"` or `"localStorage"`, overriding the list's default.          |
 
-#### First render
+Factories describe valid values only, never UI settings. A value outside the
+bounds is rejected, never clamped.
 
-```tsx
-  const { state, handlers } = usePersistingStateForReactTable({
-    columns,
-    ...
-  });
+```ts
+import {
+  booleanFilter,
+  type Codec,
+  customFilter,
+  dateFilter,
+  dateRangeFilter,
+  type FilterValue,
+  multiSelectFilter,
+  numericFilter,
+  numericRangeFilter,
+  selectFilter,
+  textFilter,
+} from "use-persisting-state-for-react-table";
 
-  console.log({ columnFilters: state.columnFilters })
-  // {
-  //   "columnFilters": []
-  // }
-```
+// A non-empty string. Saved as is: "?q=123".
+export const search = textFilter({ id: "q", column: "name" });
 
-#### After API has finished fetching
+// One of the options. The value type is inferred: "active" | "inactive".
+export const status = selectFilter({ id: "status", options: ["active", "inactive"] });
 
-```tsx
-console.log({ columnFilters: state.columnFilters });
-// {
-//   "columnFilters":
-//   [
-//       { "id": "role", "value": ["admin"] }
-//   ]
-// }
+// Number options stay numbers: "?level=2" reads back as 2.
+export const level = selectFilter({ id: "level", options: [1, 2, 3] });
 
-// query params are now: `?role=admin`
+// A non-empty list of options, kept once each. Saved as a JSON list: '?teams=["design","sales"]'.
+export const teams = multiSelectFilter({ id: "teams", options: ["design", "sales", "support"] });
 
-// You can also check if async processing is complete
-if (hasFinishedProcessingAsyncFilters) {
-  // All filters have been validated and synced
-  console.log("Filters are ready for use");
-}
-```
+// A finite number within min/max, on a step counted from min. Saved as digits: "?age=42".
+export const age = numericFilter({ id: "age", min: 0, max: 120, step: 1 });
 
-#### With `optimisticAsync` = true
+// A [from, to] tuple, both ends included and put in order. Saved as "?salary=50000,80000".
+// A reversed range is swapped, not dropped: from the table or from storage
+// ("?salary=80000,50000"), it becomes [50000, 80000] and storage is rewritten in order.
+export const salary = numericRangeFilter({ id: "salary", min: 0, max: 200_000 });
 
-Enable optimistic updates for filters that trigger async operations to trust the parameter we get first hand
+// A calendar day: a Date at local midnight, within min/max (time of day ignored).
+// Saved as "YYYY-MM-DD", so it reads back as the same day in any time zone.
+export const birthdate = dateFilter({ id: "birthdate", min: new Date(1940, 0, 1), max: new Date() });
 
-```tsx
-const { state, handlers, hasFinishedProcessingAsyncFilters } =
-  usePersistingStateForReactTable({
-    columns,
-    persistence: {
-      filters: {
-        optimisticAsync: true, // Enable optimistic updates
-      },
-      // ... other persistence config
-    },
-  });
+// A { from?, to? } range of calendar days, at least one end set, in order, within
+// min/max and minDays/maxDays (both ends counted). Saved as "?hired=2024-01-01..2024-03-31";
+// an open end is left empty: "2024-01-01..".
+export const hired = dateRangeFilter({ id: "hired", minDays: 1, maxDays: 366 });
 
-console.log({ columnFilters: state.columnFilters });
-// {
-//   "columnFilters":
-//   [
-//       { "id": "role", "value": ["admin", "WRONG-VALUE"] }
-//   ]
-// }
-```
+// true or false; false is a value, not an empty Filter. Saved as "true" or "false".
+export const remote = booleanFilter({ id: "remote" });
 
-### URL Namespacing
-
-Prevent URL parameter conflicts when using multiple tables:
-
-```tsx
-// Users table
-const usersTableState = usePersistingStateForReactTable({
-  columns: userColumns,
-  persistence: {
-    urlNamespace: "users",
-    // Results in URL params like: ?users-page=1&users-search=john
+// Any value type, saved through the codec it is given (required).
+// Throw in decode to reject a saved string.
+type Letters = { from: string; to: string };
+const lettersCodec: Codec<Letters> = {
+  encode: ({ from, to }) => `${from}-${to}`,
+  decode: (raw) => {
+    const match = /^([A-Z])-([A-Z])$/.exec(raw);
+    if (!match?.[1] || !match[2]) throw new Error(`Not a letter range: "${raw}"`);
+    return { from: match[1], to: match[2] };
   },
-});
+};
+export const lastName = customFilter({ id: "lastName", codec: lettersCodec });
 
-// Products table
-const productsTableState = usePersistingStateForReactTable({
-  columns: productColumns,
-  persistence: {
-    urlNamespace: "products",
-    // Results in URL params like: ?products-page=1&products-category=electronics
-  },
-});
+// Each Filter's value type, for typing your own controls.
+export type StatusValue = FilterValue<typeof status>; // "active" | "inactive"
+export type SalaryValue = FilterValue<typeof salary>; // NumericRange: readonly [from: number, to: number]
+export type HiredValue = FilterValue<typeof hired>; // DateRange: { from?: Date; to?: Date }
 ```
 
-### Custom Storage Keys
+| Factory              | Value                          | Specific options                         |
+| -------------------- | ------------------------------ | ---------------------------------------- |
+| `textFilter`         | `string`                       |                                          |
+| `selectFilter`       | one of `options`               | `options`, `showSavedWhileLoading`       |
+| `multiSelectFilter`  | `ReadonlyArray` of `options`   | `options`, `showSavedWhileLoading`       |
+| `numericFilter`      | `number`                       | `min`, `max`, `step`                     |
+| `numericRangeFilter` | `NumericRange` (`[from, to]`)  | `min`, `max`, `step`                     |
+| `dateFilter`         | `Date` (local midnight)        | `min`, `max`                             |
+| `dateRangeFilter`    | `DateRange` (`{ from?, to? }`) | `min`, `max`, `minDays`, `maxDays`       |
+| `booleanFilter`      | `boolean`                      |                                          |
+| `customFilter`       | the codec's value type         | `codec` (required)                       |
 
-Customize storage keys for better organization:
+## Codecs
 
-```tsx
-const { state, handlers, hasFinishedProcessingAsyncFilters } =
-  usePersistingStateForReactTable({
-    columns,
-    persistence: {
-      localStorageKey: "admin-dashboard-table", // Custom localStorage key
-      columnVisibility: {
-        persistenceStorage: "localStorage",
-        key: "column-prefs", // Custom key within localStorage object
-      },
-      globalFilter: {
-        persistenceStorage: "url",
-        key: "q", // Short URL parameter for search
-      },
-      pagination: {
-        pageIndex: {
-          persistenceStorage: "url",
-          key: "p", // Short URL parameter for page
-        },
-        pageSize: {
-          persistenceStorage: "localStorage",
-          key: "page-size",
-        },
-      },
-    },
-  });
+A codec turns a Filter's value into the string saved in storage, and back:
+
+```ts
+import { type Codec, textFilter } from "use-persisting-state-for-react-table";
+
+// Saves the search lower-cased.
+const lowerCase: Codec<string> = {
+  encode: (value) => value.toLowerCase(),
+  decode: (raw) => raw.toLowerCase(),
+};
+
+export const search = textFilter({ id: "q", codec: lowerCase });
 ```
 
-## 🎨 Filter Variants
+Every built-in factory ships one (see the comments above) and accepts a
+replacement through `codec`. If `decode` throws, the saved value is ignored.
+Whatever `decode` returns is still checked by the Filter (bounds, options):
+a value the Filter rejects is dropped, and removed from storage.
 
-The hook supports multiple built-in filter variants with automatic persistence:
+## Storage targets
 
-### Text Filter
-
-```tsx
-meta: {
-  filter: {
-    variant: "text",
-    persistenceStorage: "url",
-    key: "search-term",
-  },
-}
-```
-
-### Select Filter
+Filters are saved in the URL's search params by default, one param per Filter.
+Set a default for the whole list with `storage`, and override it per Filter:
 
 ```tsx
-meta: {
-  filter: {
-    variant: "select",
-    persistenceStorage: "url",
-    options: [
-      { value: "active", label: "Active", count: 42 },
-      { value: "inactive", label: "Inactive", count: 8, disabled: true },
-    ],
-  },
-}
-```
+import { textFilter, useTableState } from "use-persisting-state-for-react-table";
 
-### Multi-Select Filter
-
-```tsx
-meta: {
-  filter: {
-    variant: "multiSelect",
-    persistenceStorage: "localStorage",
-    options: categoryOptions,
-  },
-}
-```
-
-### Date Filter
-
-```tsx
-meta: {
-  filter: {
-    variant: "date",
-    persistenceStorage: "url",
-    fromDate: new Date(2020, 0, 1),
-    toDate: new Date(),
-    captionLayout: "dropdown",
-  },
-}
-```
-
-### Date Range Filter
-
-```tsx
-meta: {
-  filter: {
-    variant: "dateRange",
-    persistenceStorage: "url",
-    rangeMinDays: 1,
-    rangeMaxDays: 365,
-  },
-}
-```
-
-### Number Filter
-
-```tsx
-meta: {
-  filter: {
-    variant: "number",
-    persistenceStorage: "url",
-  },
-}
-```
-
-### Number Range Filter
-
-```tsx
-meta: {
-  filter: {
-    variant: "numberRange",
-    persistenceStorage: "url",
-    min: 0,
-    max: 1000,
-    step: 50,
-    orientation: "horizontal",
-  },
-}
-```
-
-### Getting the meta properties
-
-You can access the meta properties you've defined for each filter in your component that will be using the `table` helper provided by Tanstack Table:
-
-```tsx
-interface Props<TData> {
-  table: Table<TData>;
-}
-
-export function Component<TData>({
-  table,
-}: Props<TData>) {
-  const columns = table.getAllColumns();
-
-  return (
-    <div>
-      {columns.filter((col) => col.getCanFilter())
-        .map((column) => {
-          const meta = column.columnDef.meta
-          return <div>{meta.filter.key} is of type {meta.filter.variant}</div>
-      })
-    </div>
-  )
-}
-
-```
-
-## 📝 TypeScript Support
-
-The hook provides full TypeScript support with generic types:
-
-```tsx
-interface User {
-  id: string;
-  name: string;
-  email: string;
-  role: "admin" | "user" | "guest";
-  isActive: boolean;
-  createdAt: Date;
-}
-
-// Full type safety for table data
-const { state, handlers, hasFinishedProcessingAsyncFilters } =
-  usePersistingStateForReactTable<User>({
-    columns: userColumns,
-    initialState: {
-      sorting: [{ id: "name", desc: false }], // ✅ Valid column ID
-      columnFilters: [{ id: "role", value: "admin" }], // ✅ Valid
-      pagination: { pageIndex: 0, pageSize: 25 }, // ✅ Valid
-    },
-    persistence: {
-      columnVisibility: { persistenceStorage: "localStorage" }, // ✅ Valid
-    },
-  });
-
-// TypeScript will catch errors
-const invalidConfig = usePersistingStateForReactTable<User>({
-  columns: userColumns,
-  initialState: {
-    sorting: [{ id: "invalidColumn", desc: false }], // ❌ TypeScript error
-    pagination: { pageIndex: "invalid", pageSize: 25 }, // ❌ TypeScript error
-  },
-});
-```
-
-### Extending ColumnMeta
-
-This package extends TanStack Table's `ColumnMeta` interface to add filter metadata. If you need to add your own custom properties to `ColumnMeta`, you can use the provided `ExtendColumnMeta` utility type:
-
-```tsx
-import { ExtendColumnMeta } from "use-persisting-state-for-react-table";
-import "@tanstack/react-table";
-
-// Define your custom meta properties
-type MyColumnMeta = ExtendColumnMeta<{
-  newProp: string;
-}>;
-
-// Extend the ColumnMeta interface
-declare module "@tanstack/react-table" {
-  interface ColumnMeta<TData extends RowData, TValue> extends MyColumnMeta {}
-}
-
-// Now you can use both filter properties and your custom properties
-const columns: ColumnDef<User>[] = [
-  {
-    accessorKey: "name",
-    header: "Name",
-    meta: {
-      // Filter metadata from this package
-      filter: {
-        variant: "text",
-        persistenceStorage: "url",
-      },
-      // Your custom properties
-      newProp: "Custom value",
-    },
-  },
+const filters = [
+  textFilter({ id: "name" }),
+  // Shareable: kept in links.
+  textFilter({ id: "email", storage: "url" }),
 ];
+
+export function usePeopleTableState() {
+  // Saved in local storage under the "people-table" key, except `email`, saved
+  // in the URL as "?people.email=...".
+  return useTableState({
+    filters,
+    storage: "localStorage",
+    localStorageKey: "people-table",
+    urlNamespace: "people",
+  });
+}
 ```
 
-This approach ensures that:
+URL writes replace the current history entry. Every table reading the same
+params or local storage key stays in sync, including on back/forward
+navigation and across tabs for local storage.
 
-- ✅ You get full TypeScript support for both filter metadata and your custom properties
-- ✅ The filter functionality from this package continues to work
-- ✅ Your custom properties are type-safe and available in IntelliSense
-- ✅ No conflicts occur between different extensions
+## Async Resolvers
 
-## 🤝 Contributing
+`selectFilter` and `multiSelectFilter` take their `options` from a Resolver:
 
-Contributions are welcome! Please feel free to submit a Pull Request. For major changes, please open an issue first to discuss what you would like to change.
+- a static list: `options: ["active", "inactive"]`;
+- a sync function, called each time the options are needed, so the list can
+  change over time: `options: () => store.teams`;
+- an async function, called once, the first time the options are needed.
 
-### Development Setup
+A function is detected as async when it returns a promise. No flag needed.
+
+```tsx
+import { multiSelectFilter, useTableState } from "use-persisting-state-for-react-table";
+
+const fetchTeams = async (): Promise<ReadonlyArray<string>> => {
+  const response = await fetch("/api/teams");
+  return (await response.json()) as ReadonlyArray<string>;
+};
+
+const filters = [
+  multiSelectFilter({ id: "teams", options: fetchTeams }),
+  // Shows the saved teams right away, unchecked, while the options load.
+  multiSelectFilter({ id: "managers", options: fetchTeams, showSavedWhileLoading: true }),
+];
+
+export function useTeamsTableState() {
+  const tableState = useTableState({ filters });
+  // "loading" | "ready" | "error", by Filter id.
+  const { teams } = tableState.filterStatus;
+  const loading = Object.values(tableState.filterStatus).includes("loading");
+  // e.g. wait for `!loading` before fetching rows with `tableState.state.columnFilters`.
+  return { tableState, teams, loading };
+}
+```
+
+While an async Resolver loads:
+
+- `filterStatus[id]` is `"loading"`, and the hook re-renders once it settles.
+- The Filter's saved value stays in storage, unapplied: its column filter is
+  empty. With `showSavedWhileLoading: true`, the saved value is applied right
+  away, without checking it against the options.
+- Changes to other Filters do not touch its saved value.
+
+Once the options load, `filterStatus[id]` is `"ready"`: the saved value is
+checked, and dropped from the table and from storage when it is not among the
+options. If the promise rejects, `filterStatus[id]` is `"error"`: the Filter
+has no options, its saved value stays in storage unapplied.
+
+## Client-side filtering: `filterFn`
+
+The library does no per-row matching. `filterFn(filter, matches)` builds a
+TanStack `filterFn` whose `value` argument is typed from the Filter:
+
+```ts
+import { columnFilteringFeature, type Row, tableFeatures } from "@tanstack/react-table";
+import { filterFn, numericRangeFilter } from "use-persisting-state-for-react-table";
+
+type Employee = { salary: number };
+const features = tableFeatures({ columnFilteringFeature });
+
+export const salary = numericRangeFilter({ id: "salary", min: 0 });
+
+// `[from, to]` is the Filter's NumericRange.
+export const salaryFilterFn = filterFn(salary, (row: Row<typeof features, Employee>, columnId, [from, to]) => {
+  const value = row.getValue<number>(columnId);
+  return value >= from && value <= to;
+});
+```
+
+Pass it as the column's `filterFn` (see the [quick start](#quick-start)).
+Server-side tables use `manualFiltering: true` and send
+`tableState.state.columnFilters` to their API instead.
+
+## Persistence hooks
+
+The hooks Filters are saved through are exported too, for other state:
+
+```ts
+import { useLocalStorageState, useUrlState } from "use-persisting-state-for-react-table";
+
+export function usePageState() {
+  // One search param per key; keys without a codec are saved as JSON.
+  const [url, urlActions] = useUrlState<{ page: number }>({ page: 1 }, { namespace: "people" });
+  // One local storage key for the whole object, synced across tabs.
+  const [prefs, prefsActions] = useLocalStorageState<{ dense: boolean }>({ dense: false }, { key: "prefs" });
+  return {
+    page: url.page,
+    nextPage: () => urlActions.set("page", url.page + 1),
+    dense: prefs.dense,
+    toggleDense: () => prefsActions.patch({ dense: !prefs.dense }),
+  };
+}
+```
+
+`useUrlState(defaults?, options?)` keeps one search param per key:
+
+| Option      | Default     | Meaning                                                         |
+| ----------- | ----------- | --------------------------------------------------------------- |
+| `codecs`    | none        | A codec per key; keys without one are saved as JSON.            |
+| `namespace` | none        | Prefix for the search params, then named `${namespace}.${key}`. |
+| `history`   | `"replace"` | Whether a write replaces the history entry or pushes a new one. |
+
+`useLocalStorageState(defaults, options)` keeps the whole object under one
+local storage key, as JSON:
+
+| Option   | Default    | Meaning                                              |
+| -------- | ---------- | ---------------------------------------------------- |
+| `key`    | (required) | The local storage key.                               |
+| `codecs` | none       | A codec per key; keys without one are saved as JSON. |
+
+Both return `[state, actions]`. A key set to `undefined` or to its default is
+removed from storage. Actions: `setState`, `set`, `patch`, `remove`, `clear`.
+A saved value its codec cannot decode is ignored. The state is read again when
+storage, `codecs` or `defaults` change: declare them outside the component (or
+memoize them) to keep the state stable across renders.
+
+## Development
+
+This repo is a Bun workspaces monorepo. Only `use-persisting-state-for-react-table`
+(`packages/library`) is published; the other workspace packages are private and
+bundled into it at build time (see `docs/adr/0003-one-published-package.md`).
+
+| Path                   | Purpose                                         |
+| ---------------------- | ----------------------------------------------- |
+| `packages/persistence` | URL and local storage persistence               |
+| `packages/filters`     | Table-agnostic filters core                     |
+| `packages/react-table` | TanStack Table + React adapter                  |
+| `packages/library`     | The published package: bundles the packages above |
+| `e2e`                  | Playwright end-to-end tests and their test app  |
 
 ```bash
-# Clone the repository
-git clone https://github.com/lucasriondel/use-persisting-state-for-react-table.git
-
-# Install dependencies
-pnpm install
-
-# Run tests
-pnpm test
-
-# Build the package
-pnpm build
+bun install
+bun run typecheck
+bun run test            # all workspaces, including README examples
+bun run test:coverage   # 100% lines and branches on filters and persistence
+bun run build           # builds packages/library into packages/library/dist
+bun run test:e2e        # Playwright (run `bunx playwright install` first)
 ```
 
-## 📄 License
+Releases use Changesets: see [PUBLISH.md](PUBLISH.md).
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+## License
 
-## 🙏 Acknowledgments
-
-- Built on top of [TanStack Table](https://tanstack.com/table) for powerful table functionality
-- Uses [use-url-state-reacthook](https://github.com/lucasriondel/use-url-state-reacthook) for URL state management
-- Uses [@lucasriondel/use-local-storage-reacthook](https://github.com/lucasriondel/use-local-storage-reacthook) for localStorage persistence
-- Inspired by the need for better table state persistence in React applications
-- Designed to handle complex table scenarios with ease
-- Supports modern React patterns and best practices
-
----
-
-**Happy coding!** 🚀 If you find this hook useful, please consider giving it a ⭐ on GitHub!
+MIT
