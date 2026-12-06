@@ -14,3 +14,5 @@ export {
   type NumericRangeFilterOptions,
   numericRangeFilter,
 } from "./factories/numericRangeFilter.ts";
+export { type DateFilterOptions, dateFilter } from "./factories/dateFilter.ts";
+export { type DateRange, type DateRangeFilterOptions, dateRangeFilter } from "./factories/dateRangeFilter.ts";
