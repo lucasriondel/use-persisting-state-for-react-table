@@ -4,3 +4,4 @@ export type { Codec } from "@upsrt/persistence";
 export type { AnyFilter, Filter, FilterOptions, FilterValue } from "./filter.ts";
 export { type TextFilterOptions, textFilter } from "./factories/textFilter.ts";
 export { type DateFilterOptions, dateFilter } from "./factories/dateFilter.ts";
+export { type DateRange, type DateRangeFilterOptions, dateRangeFilter } from "./factories/dateRangeFilter.ts";
