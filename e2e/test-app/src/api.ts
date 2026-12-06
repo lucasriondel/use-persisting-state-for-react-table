@@ -69,6 +69,13 @@ export const fetchPersons = async (
       );
     }
 
+    if (filter.id === "lastName") {
+      const text = String(filter.value).toLowerCase();
+      filteredPersons = filteredPersons.filter((person) =>
+        person.lastName.toLowerCase().includes(text)
+      );
+    }
+
     if (filter.id === "age") {
       const age = Number(filter.value);
       if (!isNaN(age)) {

@@ -21,7 +21,8 @@ const features = tableFeatures({
 });
 
 // One Filter per filterable column; each is linked to the column with its id.
-const filters = [textFilter({ id: "firstName" })];
+// Filters are saved in the URL by default; lastName overrides that with local storage.
+const filters = [textFilter({ id: "firstName" }), textFilter({ id: "lastName", storage: "localStorage" })];
 
 const ch = createColumnHelper<typeof features, Person>();
 
@@ -62,7 +63,7 @@ const usePersons = (columnFilters: ColumnFiltersState) => {
 };
 
 export function App() {
-  const tableState = useTableState({ filters, urlNamespace: "test-table" });
+  const tableState = useTableState({ filters, urlNamespace: "test-table", localStorageKey: "e2e-test-table" });
   const { response, loading } = usePersons(tableState.state.columnFilters);
 
   const table = useTable({
@@ -75,6 +76,7 @@ export function App() {
   });
 
   const firstName = table.getColumn("firstName");
+  const lastName = table.getColumn("lastName");
 
   return (
     <main>
@@ -88,6 +90,15 @@ export function App() {
             type="text"
             value={(firstName?.getFilterValue() as string | undefined) ?? ""}
             onChange={(event) => firstName?.setFilterValue(event.target.value)}
+          />
+        </label>
+        <label>
+          Last name
+          <input
+            data-testid="last-name-filter"
+            type="text"
+            value={(lastName?.getFilterValue() as string | undefined) ?? ""}
+            onChange={(event) => lastName?.setFilterValue(event.target.value)}
           />
         </label>
       </section>
