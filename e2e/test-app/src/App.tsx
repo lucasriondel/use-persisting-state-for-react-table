@@ -2,12 +2,13 @@ import {
   type ColumnFiltersState,
   columnFilteringFeature,
   createColumnHelper,
+  filterFn_equals,
   filterFn_includesString,
   flexRender,
   tableFeatures,
   useTable,
 } from "@tanstack/react-table";
-import { textFilter } from "@upsrt/filters";
+import { booleanFilter, type Codec, customFilter, textFilter } from "@upsrt/filters";
 import { useTableState } from "@upsrt/react-table";
 import { useEffect, useState } from "react";
 import { fetchPersons, type Person, type PersonsResponse } from "./api";
@@ -17,11 +18,26 @@ import { fetchPersons, type Person, type PersonsResponse } from "./api";
 // the "auto" filterFn of a text column, so it must be registered.
 const features = tableFeatures({
   columnFilteringFeature,
-  filterFns: { includesString: filterFn_includesString },
+  filterFns: { equals: filterFn_equals, includesString: filterFn_includesString },
 });
 
 // One Filter per filterable column; each is linked to the column with its id.
-const filters = [textFilter({ id: "firstName" })];
+// A letter range on last names, e.g. `{ from: "A", to: "M" }`, saved as `A-M`.
+type LetterRange = { from: string; to: string };
+const letterRangeCodec: Codec<LetterRange> = {
+  encode: ({ from, to }) => `${from}-${to}`,
+  decode: (raw) => {
+    const match = /^([A-Z])-([A-Z])$/.exec(raw);
+    if (!match) throw new Error(`Not a letter range: "${raw}"`);
+    return { from: match[1]!, to: match[2]! };
+  },
+};
+
+const filters = [
+  textFilter({ id: "firstName" }),
+  booleanFilter({ id: "active" }),
+  customFilter({ id: "lastName", codec: letterRangeCodec }),
+];
 
 const ch = createColumnHelper<typeof features, Person>();
 
@@ -36,6 +52,11 @@ const columns = ch.columns([
   ch.accessor("hiringDate", { header: "Hiring Date" }),
   ch.accessor("salary", { header: "Salary" }),
   ch.accessor("teams", { header: "Teams", cell: (info) => info.getValue().join(", ") }),
+  ch.accessor((row) => row.status === "active", {
+    id: "active",
+    header: "Active",
+    cell: (info) => (info.getValue() ? "Yes" : "No"),
+  }),
 ]);
 
 const PAGE_SIZE = 10;
@@ -75,6 +96,10 @@ export function App() {
   });
 
   const firstName = table.getColumn("firstName");
+  const active = table.getColumn("active");
+  const lastName = table.getColumn("lastName");
+  const activeValue = active?.getFilterValue() as boolean | undefined;
+  const lastNameValue = lastName?.getFilterValue() as LetterRange | undefined;
 
   return (
     <main>
@@ -89,6 +114,36 @@ export function App() {
             value={(firstName?.getFilterValue() as string | undefined) ?? ""}
             onChange={(event) => firstName?.setFilterValue(event.target.value)}
           />
+        </label>
+        <label>
+          Active
+          <select
+            data-testid="active-filter"
+            value={activeValue === undefined ? "" : String(activeValue)}
+            onChange={(event) =>
+              active?.setFilterValue(event.target.value === "" ? undefined : event.target.value === "true")
+            }
+          >
+            <option value="">Any</option>
+            <option value="true">Yes</option>
+            <option value="false">No</option>
+          </select>
+        </label>
+        <label>
+          Last name
+          <select
+            data-testid="last-name-range-filter"
+            value={lastNameValue === undefined ? "" : letterRangeCodec.encode(lastNameValue)}
+            onChange={(event) =>
+              lastName?.setFilterValue(
+                event.target.value === "" ? undefined : letterRangeCodec.decode(event.target.value),
+              )
+            }
+          >
+            <option value="">Any</option>
+            <option value="A-M">A to M</option>
+            <option value="N-Z">N to Z</option>
+          </select>
         </label>
       </section>
 

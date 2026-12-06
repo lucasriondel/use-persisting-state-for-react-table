@@ -69,6 +69,21 @@ export const fetchPersons = async (
       );
     }
 
+    if (filter.id === "active") {
+      const active = filter.value as boolean;
+      filteredPersons = filteredPersons.filter(
+        (person) => (person.status === "active") === active
+      );
+    }
+
+    if (filter.id === "lastName") {
+      const { from, to } = filter.value as { from: string; to: string };
+      filteredPersons = filteredPersons.filter((person) => {
+        const initial = person.lastName.charAt(0).toUpperCase();
+        return initial >= from && initial <= to;
+      });
+    }
+
     if (filter.id === "age") {
       const age = Number(filter.value);
       if (!isNaN(age)) {
