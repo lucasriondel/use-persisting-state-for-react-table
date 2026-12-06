@@ -162,6 +162,8 @@ export const teams = multiSelectFilter({ id: "teams", options: ["design", "sales
 export const age = numericFilter({ id: "age", min: 0, max: 120, step: 1 });
 
 // A [from, to] tuple, both ends included and put in order. Saved as "?salary=50000,80000".
+// A reversed range is swapped, not dropped: from the table or from storage
+// ("?salary=80000,50000"), it becomes [50000, 80000] and storage is rewritten in order.
 export const salary = numericRangeFilter({ id: "salary", min: 0, max: 200_000 });
 
 // A calendar day: a Date at local midnight, within min/max (time of day ignored).

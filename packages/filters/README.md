@@ -90,6 +90,11 @@ error, its saved value stays in storage, unapplied (unless
    family gets its own spec.
 
 `textFilter` (`src/factories/textFilter.ts`) is the reference example.
+Some factories' `parse` changes a value rather than only accepting or
+rejecting it: `multiSelectFilter` drops repeated items and items not among the
+options, and `numericRangeFilter` swaps a reversed range into order. Read back from storage, the swapped value no longer encodes to the
+saved string, so `restore` reports it stale and the adapter rewrites storage
+(`"80000,50000"` becomes `"50000,80000"`).
 `customFilter` is the one factory without a built-in codec: its options make
 `codec` required, its value type comes from that codec, and its schema only
 rejects `undefined` and `null` (validation of saved values lives in
