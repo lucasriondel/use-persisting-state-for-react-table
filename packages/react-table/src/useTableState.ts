@@ -43,14 +43,30 @@ export function useTableState<const Filters extends ReadonlyArray<AnyFilter> = [
   const filters = useStableFilters(options.filters ?? noFilters);
   const { urlNamespace } = options;
 
+  // Ids of the Filters whose saved string no longer matches their value, found
+  // while reading storage; rewritten (or removed) once the render is committed.
+  const stale = React.useRef(new Set<string>());
   const codecs = React.useMemo(
-    () => Object.fromEntries(filters.map((filter) => [filter.id, storageCodec(filter)])) as Codecs<Saved>,
+    () =>
+      Object.fromEntries(
+        filters.map((filter) => [filter.id, storageCodec(filter, () => stale.current.add(filter.id))]),
+      ) as Codecs<Saved>,
     [filters],
   );
   const [saved, storage] = useUrlState<Saved>(undefined, {
     codecs,
     ...(urlNamespace === undefined ? {} : { namespace: urlNamespace }),
   });
+
+  // Saved values a Filter dropped or changed (e.g. no longer among the
+  // options) are dropped or changed in storage too.
+  React.useEffect(() => {
+    if (stale.current.size === 0) return;
+    const ids = [...stale.current];
+    stale.current.clear();
+    storage.patch(Object.fromEntries(ids.map((id) => [id, saved[id]])));
+  }, [saved, storage]);
+
   const [unmanaged, setUnmanaged] = React.useState<ColumnFiltersState>([]);
 
   const columnFilters = React.useMemo(
