@@ -3,11 +3,12 @@ import {
   columnFilteringFeature,
   createColumnHelper,
   filterFn_includesString,
+  filterFn_inNumberRange,
   flexRender,
   tableFeatures,
   useTable,
 } from "@tanstack/react-table";
-import { textFilter } from "@upsrt/filters";
+import { type NumericRange, numericFilter, numericRangeFilter, textFilter } from "@upsrt/filters";
 import { useTableState } from "@upsrt/react-table";
 import { useEffect, useState } from "react";
 import { fetchPersons, type Person, type PersonsResponse } from "./api";
@@ -17,11 +18,16 @@ import { fetchPersons, type Person, type PersonsResponse } from "./api";
 // the "auto" filterFn of a text column, so it must be registered.
 const features = tableFeatures({
   columnFilteringFeature,
-  filterFns: { includesString: filterFn_includesString },
+  filterFns: { includesString: filterFn_includesString, inNumberRange: filterFn_inNumberRange },
 });
 
 // One Filter per filterable column; each is linked to the column with its id.
-const filters = [textFilter({ id: "firstName" })];
+const SALARY_BOUNDS = { min: 0, max: 200000 } as const;
+const filters = [
+  textFilter({ id: "firstName" }),
+  numericFilter({ id: "age", min: 0, max: 120 }),
+  numericRangeFilter({ id: "salary", ...SALARY_BOUNDS }),
+];
 
 const ch = createColumnHelper<typeof features, Person>();
 
@@ -75,6 +81,15 @@ export function App() {
   });
 
   const firstName = table.getColumn("firstName");
+  const age = table.getColumn("age");
+  const salary = table.getColumn("salary");
+  const salaryRange = salary?.getFilterValue() as NumericRange | undefined;
+  // Sets one end of the salary range; the other end defaults to its bound.
+  const setSalaryEnd = (end: 0 | 1, value: number) => {
+    const next: [number, number] = [...(salaryRange ?? [SALARY_BOUNDS.min, SALARY_BOUNDS.max])];
+    next[end] = value;
+    salary?.setFilterValue(next);
+  };
 
   return (
     <main>
@@ -88,6 +103,33 @@ export function App() {
             type="text"
             value={(firstName?.getFilterValue() as string | undefined) ?? ""}
             onChange={(event) => firstName?.setFilterValue(event.target.value)}
+          />
+        </label>
+        <label>
+          Age
+          <input
+            data-testid="age-filter"
+            type="number"
+            value={(age?.getFilterValue() as number | undefined) ?? ""}
+            onChange={(event) => age?.setFilterValue(event.target.valueAsNumber)}
+          />
+        </label>
+        <label>
+          Salary from
+          <input
+            data-testid="salary-min-filter"
+            type="number"
+            value={salaryRange?.[0] ?? ""}
+            onChange={(event) => setSalaryEnd(0, event.target.valueAsNumber)}
+          />
+        </label>
+        <label>
+          Salary to
+          <input
+            data-testid="salary-max-filter"
+            type="number"
+            value={salaryRange?.[1] ?? ""}
+            onChange={(event) => setSalaryEnd(1, event.target.valueAsNumber)}
           />
         </label>
       </section>
