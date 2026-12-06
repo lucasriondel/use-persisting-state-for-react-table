@@ -1,14 +1,18 @@
 import { type ColumnFiltersState, functionalUpdate, type OnChangeFn } from "@tanstack/react-table";
-import type { AnyFilter, FilterStatus } from "@upsrt/filters";
+import type { AnyFilter, FilterStatus, StorageTarget } from "@upsrt/filters";
 import { savedValue, storageCodec } from "@upsrt/filters/internal";
-import { type Codecs, useUrlState } from "@upsrt/persistence";
+import { type Codecs, useLocalStorageState, useUrlState } from "@upsrt/persistence";
 import * as React from "react";
 
 export interface TableStateOptions<Filters extends ReadonlyArray<AnyFilter>> {
   /** The Filters, each declared by a Filter factory such as `textFilter`. */
   readonly filters?: Filters;
+  /** Where Filters are saved unless a Filter sets its own `storage`. Defaults to `"url"`. */
+  readonly storage?: StorageTarget;
   /** Prefix for the search params, which are then named `${urlNamespace}.${filterId}`. */
   readonly urlNamespace?: string;
+  /** The local storage key that Filters saved in local storage share. Defaults to `"data-table"`. */
+  readonly localStorageKey?: string;
 }
 
 /** Where each Filter's options stand, by Filter id. */
@@ -36,11 +40,32 @@ const noFilters: ReadonlyArray<AnyFilter> = [];
  * change, so a list declared inline does not rebuild the state every render.
  */
 const useStableFilters = (filters: ReadonlyArray<AnyFilter>): ReadonlyArray<AnyFilter> => {
-  const signature = JSON.stringify(filters.map((filter) => [filter.kind, filter.id, filter.columnId]));
+  const signature = JSON.stringify(filters.map((filter) => [filter.kind, filter.id, filter.columnId, filter.storage]));
   const latest = React.useRef(filters);
   latest.current = filters;
   return React.useMemo(() => latest.current, [signature]);
 };
+
+/** The storage codecs of the given Filters; each adds its Filter's id to `stale` when its saved string is stale. */
+const codecsOf = (filters: ReadonlyArray<AnyFilter>, stale: Set<string>): Codecs<Saved> =>
+  Object.fromEntries(
+    filters.map((filter) => [filter.id, storageCodec(filter, () => stale.add(filter.id))]),
+  ) as Codecs<Saved>;
+
+const valueOf = (state: ColumnFiltersState, filter: AnyFilter): unknown =>
+  state.find((entry) => entry.id === filter.columnId)?.value;
+
+/**
+ * The values of the given Filters, read from the next column filters. A Filter
+ * whose options are not ready cannot check its value: it is left out, so its
+ * saved value stays as is, unless this change touches it.
+ */
+const valuesOf = (filters: ReadonlyArray<AnyFilter>, previous: ColumnFiltersState, next: ColumnFiltersState): Saved =>
+  Object.fromEntries(
+    filters
+      .filter((filter) => filter.status() === "ready" || valueOf(next, filter) !== valueOf(previous, filter))
+      .map((filter) => [filter.id, filter.parse(valueOf(next, filter))]),
+  );
 
 /**
  * Each Filter's status, re-read when an async Resolver settles. Reading a
@@ -65,7 +90,8 @@ const useFilterStatuses = (filters: ReadonlyArray<AnyFilter>): Readonly<Record<s
 
 /**
  * Persisting state for a TanStack Table v9 instance. Each Filter drives the
- * column filter of its linked column and is saved in the URL under its id.
+ * column filter of its linked column and is saved under its id, in the URL or
+ * in local storage: its own `storage`, else the list's `storage`, else the URL.
  * Column filters of columns without a Filter are kept in memory only.
  */
 export function useTableState<const Filters extends ReadonlyArray<AnyFilter> = []>(
@@ -73,42 +99,53 @@ export function useTableState<const Filters extends ReadonlyArray<AnyFilter> = [
 ): TableState<Filters> {
   const filters = useStableFilters(options.filters ?? noFilters);
   const filterStatus = useFilterStatuses(filters);
-  const { urlNamespace } = options;
+  const { storage: defaultTarget = "url", urlNamespace, localStorageKey = "data-table" } = options;
+
+  const [urlFilters, localFilters] = React.useMemo(() => {
+    const inLocal = (filter: AnyFilter) => (filter.storage ?? defaultTarget) === "localStorage";
+    return [filters.filter((filter) => !inLocal(filter)), filters.filter(inLocal)] as const;
+  }, [filters, defaultTarget]);
 
   // Ids of the Filters whose saved string no longer matches their value, found
   // while reading storage; rewritten (or removed) once the render is committed.
   const stale = React.useRef(new Set<string>());
-  const codecs = React.useMemo(
-    () =>
-      Object.fromEntries(
-        filters.map((filter) => [filter.id, storageCodec(filter, () => stale.current.add(filter.id))]),
-      ) as Codecs<Saved>,
-    [filters],
-  );
-  const [saved, storage] = useUrlState<Saved>(undefined, {
-    codecs,
+  const urlCodecs = React.useMemo(() => codecsOf(urlFilters, stale.current), [urlFilters]);
+  const localCodecs = React.useMemo(() => codecsOf(localFilters, stale.current), [localFilters]);
+  const [urlSaved, urlStorage] = useUrlState<Saved>(undefined, {
+    codecs: urlCodecs,
     ...(urlNamespace === undefined ? {} : { namespace: urlNamespace }),
+  });
+  const [localSaved, localStorage] = useLocalStorageState<Saved>(undefined, {
+    key: localStorageKey,
+    codecs: localCodecs,
   });
 
   // Each Filter's value; a value saved while its options were loading is
   // checked once they load.
-  const values = React.useMemo(
-    (): Saved =>
-      Object.fromEntries(
-        filters.map((filter) => [filter.id, savedValue(filter, saved[filter.id], () => stale.current.add(filter.id))]),
-      ),
+  const values = React.useMemo((): Saved => {
+    const local = new Set(localFilters);
+    return Object.fromEntries(
+      filters.map((filter) => {
+        const saved = (local.has(filter) ? localSaved : urlSaved)[filter.id];
+        return [filter.id, savedValue(filter, saved, () => stale.current.add(filter.id))];
+      }),
+    );
     // `filterStatus` too: a pending value is checked once its options load.
-    [filters, saved, filterStatus],
-  );
+  }, [filters, localFilters, urlSaved, localSaved, filterStatus]);
 
   // Saved values a Filter dropped or changed (e.g. no longer among the
   // options) are dropped or changed in storage too.
   React.useEffect(() => {
     if (stale.current.size === 0) return;
-    const ids = [...stale.current];
+    const ids = new Set(stale.current);
     stale.current.clear();
-    storage.patch(Object.fromEntries(ids.map((id) => [id, values[id]])));
-  }, [values, storage]);
+    const staleOf = (targetFilters: ReadonlyArray<AnyFilter>): Saved =>
+      Object.fromEntries(targetFilters.filter((filter) => ids.has(filter.id)).map((filter) => [filter.id, values[filter.id]]));
+    const urlStale = staleOf(urlFilters);
+    const localStale = staleOf(localFilters);
+    if (Object.keys(urlStale).length > 0) urlStorage.patch(urlStale);
+    if (Object.keys(localStale).length > 0) localStorage.patch(localStale);
+  }, [urlFilters, localFilters, values, urlStorage, localStorage]);
 
   const [unmanaged, setUnmanaged] = React.useState<ColumnFiltersState>([]);
 
@@ -134,19 +171,10 @@ export function useTableState<const Filters extends ReadonlyArray<AnyFilter> = [
       current.current = next;
       const managed = new Set(filters.map((filter) => filter.columnId));
       setUnmanaged(next.filter((entry) => !managed.has(entry.id)));
-      const valueOf = (state: ColumnFiltersState, filter: AnyFilter) =>
-        state.find((entry) => entry.id === filter.columnId)?.value;
-      storage.patch(
-        Object.fromEntries(
-          filters
-            // A Filter whose options are not ready cannot check its value:
-            // its saved value stays as is unless this change touches it.
-            .filter((filter) => filter.status() === "ready" || valueOf(next, filter) !== valueOf(previous, filter))
-            .map((filter) => [filter.id, filter.parse(valueOf(next, filter))]),
-        ),
-      );
+      if (urlFilters.length > 0) urlStorage.patch(valuesOf(urlFilters, previous, next));
+      if (localFilters.length > 0) localStorage.patch(valuesOf(localFilters, previous, next));
     },
-    [filters, storage],
+    [filters, urlFilters, localFilters, urlStorage, localStorage],
   );
 
   return { state: { columnFilters }, onColumnFiltersChange, filterStatus: filterStatus as FilterStatuses<Filters> };

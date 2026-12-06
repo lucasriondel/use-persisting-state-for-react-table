@@ -3,12 +3,24 @@ import {
   columnFilteringFeature,
   createColumnHelper,
   filterFn_arrIncludes,
+  filterFn_equals,
   filterFn_includesString,
+  filterFn_inNumberRange,
   flexRender,
   tableFeatures,
   useTable,
 } from "@tanstack/react-table";
-import { multiSelectFilter, selectFilter, textFilter } from "@upsrt/filters";
+import {
+  booleanFilter,
+  type Codec,
+  customFilter,
+  multiSelectFilter,
+  type NumericRange,
+  numericFilter,
+  numericRangeFilter,
+  selectFilter,
+  textFilter,
+} from "@upsrt/filters";
 import { useTableState } from "@upsrt/react-table";
 import { useEffect, useState } from "react";
 import { fetchPersons, fetchTeams, type Person, type PersonsResponse, teams } from "./api";
@@ -18,7 +30,12 @@ import { fetchPersons, fetchTeams, type Person, type PersonsResponse, teams } fr
 // the "auto" filterFn of text and list columns, so they must be registered.
 const features = tableFeatures({
   columnFilteringFeature,
-  filterFns: { includesString: filterFn_includesString, arrIncludes: filterFn_arrIncludes },
+  filterFns: {
+    arrIncludes: filterFn_arrIncludes,
+    equals: filterFn_equals,
+    includesString: filterFn_includesString,
+    inNumberRange: filterFn_inNumberRange,
+  },
 });
 
 const statuses = ["active", "inactive"] as const;
@@ -26,11 +43,30 @@ const statuses = ["active", "inactive"] as const;
 const failTeams = new URLSearchParams(window.location.search).get("e2e.teamsOptions") === "fail";
 
 // One Filter per filterable column; each is linked to the column with its id.
+// A letter range on last names, e.g. `{ from: "A", to: "M" }`, saved as `A-M`.
+type LetterRange = { from: string; to: string };
+const letterRangeCodec: Codec<LetterRange> = {
+  encode: ({ from, to }) => `${from}-${to}`,
+  decode: (raw) => {
+    const match = /^([A-Z])-([A-Z])$/.exec(raw);
+    if (!match) throw new Error(`Not a letter range: "${raw}"`);
+    return { from: match[1]!, to: match[2]! };
+  },
+};
+
+const SALARY_BOUNDS = { min: 0, max: 200000 } as const;
+
+// Filters are saved in the URL by default; email overrides that with local storage.
 // The teams options come from a slow async Resolver.
 const filters = [
   textFilter({ id: "firstName" }),
+  textFilter({ id: "email", storage: "localStorage" }),
   selectFilter({ id: "status", options: statuses }),
   multiSelectFilter({ id: "teams", options: () => fetchTeams(failTeams) }),
+  booleanFilter({ id: "active" }),
+  customFilter({ id: "lastName", codec: letterRangeCodec }),
+  numericFilter({ id: "age", min: 0, max: 120 }),
+  numericRangeFilter({ id: "salary", ...SALARY_BOUNDS }),
 ];
 
 const ch = createColumnHelper<typeof features, Person>();
@@ -46,6 +82,11 @@ const columns = ch.columns([
   ch.accessor("hiringDate", { header: "Hiring Date" }),
   ch.accessor("salary", { header: "Salary" }),
   ch.accessor("teams", { header: "Teams", cell: (info) => info.getValue().join(", ") }),
+  ch.accessor((row) => row.status === "active", {
+    id: "active",
+    header: "Active",
+    cell: (info) => (info.getValue() ? "Yes" : "No"),
+  }),
 ]);
 
 const PAGE_SIZE = 10;
@@ -76,7 +117,7 @@ const usePersons = (columnFilters: ColumnFiltersState, enabled: boolean) => {
 };
 
 export function App() {
-  const tableState = useTableState({ filters, urlNamespace: "test-table" });
+  const tableState = useTableState({ filters, urlNamespace: "test-table", localStorageKey: "e2e-test-table" });
   const filtersLoading = Object.values(tableState.filterStatus).includes("loading");
   const { response, loading } = usePersons(tableState.state.columnFilters, !filtersLoading);
 
@@ -90,10 +131,24 @@ export function App() {
   });
 
   const firstName = table.getColumn("firstName");
+  const email = table.getColumn("email");
   const status = table.getColumn("status");
   const pickedTeams = (table.getColumn("teams")?.getFilterValue() as ReadonlyArray<string> | undefined) ?? [];
   const toggleTeam = (team: string, picked: boolean) =>
     table.getColumn("teams")?.setFilterValue(picked ? [...pickedTeams, team] : pickedTeams.filter((t) => t !== team));
+  const active = table.getColumn("active");
+  const lastName = table.getColumn("lastName");
+  const activeValue = active?.getFilterValue() as boolean | undefined;
+  const lastNameValue = lastName?.getFilterValue() as LetterRange | undefined;
+  const age = table.getColumn("age");
+  const salary = table.getColumn("salary");
+  const salaryRange = salary?.getFilterValue() as NumericRange | undefined;
+  // Sets one end of the salary range; the other end defaults to its bound.
+  const setSalaryEnd = (end: 0 | 1, value: number) => {
+    const next: [number, number] = [...(salaryRange ?? [SALARY_BOUNDS.min, SALARY_BOUNDS.max])];
+    next[end] = value;
+    salary?.setFilterValue(next);
+  };
 
   return (
     <main>
@@ -139,6 +194,72 @@ export function App() {
             </label>
           ))}
         </fieldset>
+        <label>
+          Email
+          <input
+            data-testid="email-filter"
+            type="text"
+            value={(email?.getFilterValue() as string | undefined) ?? ""}
+            onChange={(event) => email?.setFilterValue(event.target.value)}
+          />
+        </label>
+        <label>
+          Active
+          <select
+            data-testid="active-filter"
+            value={activeValue === undefined ? "" : String(activeValue)}
+            onChange={(event) =>
+              active?.setFilterValue(event.target.value === "" ? undefined : event.target.value === "true")
+            }
+          >
+            <option value="">Any</option>
+            <option value="true">Yes</option>
+            <option value="false">No</option>
+          </select>
+        </label>
+        <label>
+          Last name
+          <select
+            data-testid="last-name-range-filter"
+            value={lastNameValue === undefined ? "" : letterRangeCodec.encode(lastNameValue)}
+            onChange={(event) =>
+              lastName?.setFilterValue(
+                event.target.value === "" ? undefined : letterRangeCodec.decode(event.target.value),
+              )
+            }
+          >
+            <option value="">Any</option>
+            <option value="A-M">A to M</option>
+            <option value="N-Z">N to Z</option>
+          </select>
+        </label>
+        <label>
+          Age
+          <input
+            data-testid="age-filter"
+            type="number"
+            value={(age?.getFilterValue() as number | undefined) ?? ""}
+            onChange={(event) => age?.setFilterValue(event.target.valueAsNumber)}
+          />
+        </label>
+        <label>
+          Salary from
+          <input
+            data-testid="salary-min-filter"
+            type="number"
+            value={salaryRange?.[0] ?? ""}
+            onChange={(event) => setSalaryEnd(0, event.target.valueAsNumber)}
+          />
+        </label>
+        <label>
+          Salary to
+          <input
+            data-testid="salary-max-filter"
+            type="number"
+            value={salaryRange?.[1] ?? ""}
+            onChange={(event) => setSalaryEnd(1, event.target.valueAsNumber)}
+          />
+        </label>
       </section>
 
       <p data-testid="current-state">Column Filters: {tableState.state.columnFilters.length}</p>

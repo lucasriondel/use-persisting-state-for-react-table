@@ -8,10 +8,13 @@ public types (ADR 0001). No per-row matching (ADR 0002).
 
 - `Filter<Id, V>` (`src/filter.ts`): what a factory returns. Plain data:
   `kind`, `id` (also the storage key), `columnId` (defaults to `id`),
-  `codec: Codec<V>` (`{ encode, decode }` to and from a string) and
+  `codec: Codec<V>` (`{ encode, decode }` to and from a string),
+  `storage: StorageTarget | undefined` (`"url"` or `"localStorage"`;
+  `undefined` follows the list default given to `useTableState`) and
   `parse(value: unknown): V | undefined` (`undefined` = empty or invalid).
 - `FilterOptions<Id, V>`: options every factory accepts (`id`, `column?`,
-  `codec?`). A factory's own options interface extends it.
+  `codec?`, `storage?`). `defineFilter` handles them all, so a factory gets
+  storage targets for free. A factory's own options interface extends it.
 - `defineFilter(definition, options)`: builds a `Filter` from a
   `FilterDefinition<V>` (`kind`, built-in `codec`, Effect `schema` that accepts
   only the non-empty valid values) and the user's options.
@@ -59,3 +62,7 @@ error, its saved value stays in storage, unapplied (unless
    `e2e/tests/<name>-filter.spec.ts`.
 
 `textFilter` (`src/factories/textFilter.ts`) is the reference example.
+`customFilter` is the one factory without a built-in codec: its options make
+`codec` required, its value type comes from that codec, and its schema only
+rejects `undefined` and `null` (validation of saved values lives in
+`codec.decode`).

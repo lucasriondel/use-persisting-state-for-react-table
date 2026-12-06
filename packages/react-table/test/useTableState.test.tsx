@@ -1,6 +1,14 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, expectTypeOf, it } from "@effect/vitest";
-import { type FilterStatus, multiSelectFilter, selectFilter, textFilter } from "@upsrt/filters";
+import {
+  booleanFilter,
+  type Codec,
+  customFilter,
+  type FilterStatus,
+  multiSelectFilter,
+  selectFilter,
+  textFilter,
+} from "@upsrt/filters";
 import { useTableState } from "@upsrt/react-table";
 
 const visit = (search: string) => window.history.replaceState(null, "", `/${search}`);
@@ -163,6 +171,30 @@ describe("useTableState with a selectFilter", () => {
   });
 });
 
+describe("useTableState with a booleanFilter", () => {
+  it("saves false as a value and restores it as a boolean", () => {
+    const filters = [booleanFilter({ id: "active" })];
+    const first = renderHook(() => useTableState({ filters }));
+    act(() => first.result.current.onColumnFiltersChange([{ id: "active", value: false }]));
+    expect(search()).toBe("?active=false");
+    first.unmount();
+    const { result } = renderHook(() => useTableState({ filters }));
+    expect(result.current.state.columnFilters).toEqual([{ id: "active", value: false }]);
+  });
+
+  it("restores true from the URL", () => {
+    visit("?active=true");
+    const { result } = renderHook(() => useTableState({ filters: [booleanFilter({ id: "active" })] }));
+    expect(result.current.state.columnFilters).toEqual([{ id: "active", value: true }]);
+  });
+
+  it("ignores a saved value that is not a boolean", () => {
+    visit("?active=yes");
+    const { result } = renderHook(() => useTableState({ filters: [booleanFilter({ id: "active" })] }));
+    expect(result.current.state.columnFilters).toEqual([]);
+  });
+});
+
 describe("useTableState with a multiSelectFilter", () => {
   const filters = [multiSelectFilter({ id: "teams", options: ["finance", "sales", "hr", "dev"] })];
 
@@ -299,5 +331,131 @@ describe("useTableState with an async Resolver", () => {
       await filter.settled();
     });
     expect(filter.status()).toBe("ready");
+  });
+});
+
+describe("useTableState storage targets", () => {
+  const saved = (key = "data-table") => JSON.parse(window.localStorage.getItem(key) ?? "{}");
+
+  afterEach(() => window.localStorage.clear());
+
+  it("saves every Filter to local storage when that is the list's default", () => {
+    const filters = [textFilter({ id: "firstName" })];
+    const first = renderHook(() => useTableState({ filters, storage: "localStorage" }));
+    act(() => first.result.current.onColumnFiltersChange([{ id: "firstName", value: "ada" }]));
+    expect(saved()).toEqual({ firstName: "ada" });
+    expect(search()).toBe("");
+    first.unmount();
+    const { result } = renderHook(() => useTableState({ filters, storage: "localStorage" }));
+    expect(result.current.state.columnFilters).toEqual([{ id: "firstName", value: "ada" }]);
+  });
+
+  it("saves a Filter to its own target, side by side with the list's default", () => {
+    visit("?lastName=stale");
+    window.localStorage.setItem("data-table", JSON.stringify({ firstName: "stale" }));
+    const filters = [textFilter({ id: "firstName" }), textFilter({ id: "lastName", storage: "localStorage" })];
+    const first = renderHook(() => useTableState({ filters }));
+    expect(first.result.current.state.columnFilters).toEqual([]);
+    act(() =>
+      first.result.current.onColumnFiltersChange([
+        { id: "firstName", value: "ada" },
+        { id: "lastName", value: "lovelace" },
+      ]),
+    );
+    expect(search()).toBe("?lastName=stale&firstName=ada");
+    expect(saved()).toEqual({ firstName: "stale", lastName: "lovelace" });
+    first.unmount();
+    const { result } = renderHook(() => useTableState({ filters }));
+    expect(result.current.state.columnFilters).toEqual([
+      { id: "firstName", value: "ada" },
+      { id: "lastName", value: "lovelace" },
+    ]);
+  });
+
+  it("saves a Filter to the URL when it overrides a local storage default", () => {
+    const filters = [textFilter({ id: "firstName", storage: "url" }), textFilter({ id: "lastName" })];
+    const { result } = renderHook(() => useTableState({ filters, storage: "localStorage" }));
+    act(() =>
+      result.current.onColumnFiltersChange([
+        { id: "firstName", value: "ada" },
+        { id: "lastName", value: "lovelace" },
+      ]),
+    );
+    expect(search()).toBe("?firstName=ada");
+    expect(saved()).toEqual({ lastName: "lovelace" });
+  });
+
+  it("removes a local storage value when its column filter is cleared", () => {
+    window.localStorage.setItem("data-table", JSON.stringify({ firstName: "ada" }));
+    const { result } = renderHook(() =>
+      useTableState({ filters: [textFilter({ id: "firstName" })], storage: "localStorage" }),
+    );
+    act(() => result.current.onColumnFiltersChange([]));
+    expect(saved()).toEqual({});
+    expect(result.current.state.columnFilters).toEqual([]);
+  });
+
+  it("saves under the given local storage key", () => {
+    const { result } = renderHook(() =>
+      useTableState({ filters: [textFilter({ id: "firstName" })], storage: "localStorage", localStorageKey: "people" }),
+    );
+    act(() => result.current.onColumnFiltersChange([{ id: "firstName", value: "ada" }]));
+    expect(saved("people")).toEqual({ firstName: "ada" });
+    expect(window.localStorage.getItem("data-table")).toBeNull();
+  });
+
+  it("ignores an invalid value saved in local storage", () => {
+    window.localStorage.setItem("data-table", JSON.stringify({ firstName: "" }));
+    const { result } = renderHook(() =>
+      useTableState({ filters: [textFilter({ id: "firstName" })], storage: "localStorage" }),
+    );
+    expect(result.current.state.columnFilters).toEqual([]);
+  });
+
+  it("does not touch local storage when every Filter is saved in the URL", () => {
+    const { result } = renderHook(() => useTableState({ filters: [textFilter({ id: "firstName" })] }));
+    act(() => result.current.onColumnFiltersChange([{ id: "firstName", value: "ada" }]));
+    expect(window.localStorage.length).toBe(0);
+  });
+});
+
+describe("useTableState with a stale value in local storage", () => {
+  afterEach(() => window.localStorage.clear());
+
+  it("drops a saved value that is not among the options from local storage only", () => {
+    visit("?firstName=ada");
+    window.localStorage.setItem("data-table", JSON.stringify({ status: "archived" }));
+    const filters = [textFilter({ id: "firstName" }), selectFilter({ id: "status", options: ["active"], storage: "localStorage" })];
+    const { result } = renderHook(() => useTableState({ filters }));
+    expect(result.current.state.columnFilters).toEqual([{ id: "firstName", value: "ada" }]);
+    expect(JSON.parse(window.localStorage.getItem("data-table") ?? "{}")).toEqual({});
+    expect(search()).toBe("?firstName=ada");
+  });
+});
+
+describe("useTableState with a customFilter", () => {
+  const letters: Codec<{ from: string; to: string }> = {
+    encode: ({ from, to }) => `${from}-${to}`,
+    decode: (raw) => {
+      const match = /^([A-Z])-([A-Z])$/.exec(raw);
+      if (!match) throw new Error("not a letter range");
+      return { from: match[1]!, to: match[2]! };
+    },
+  };
+
+  it("saves its value through its codec and restores it after a reload", () => {
+    const filters = [customFilter({ id: "lastName", codec: letters })];
+    const first = renderHook(() => useTableState({ filters }));
+    act(() => first.result.current.onColumnFiltersChange([{ id: "lastName", value: { from: "A", to: "M" } }]));
+    expect(search()).toBe("?lastName=A-M");
+    first.unmount();
+    const { result } = renderHook(() => useTableState({ filters }));
+    expect(result.current.state.columnFilters).toEqual([{ id: "lastName", value: { from: "A", to: "M" } }]);
+  });
+
+  it("ignores a saved value its codec rejects", () => {
+    visit("?lastName=whatever");
+    const { result } = renderHook(() => useTableState({ filters: [customFilter({ id: "lastName", codec: letters })] }));
+    expect(result.current.state.columnFilters).toEqual([]);
   });
 });
