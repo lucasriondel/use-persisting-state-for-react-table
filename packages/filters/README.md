@@ -71,8 +71,12 @@ error, its saved value stays in storage, unapplied (unless
    `expectTypeOf` (`Filter<"id", V>`, `FilterValue`). Coverage must stay 100%.
 4. Hook and e2e coverage: a `useTableState` test in
    `packages/react-table/test/`, a control and a column in
-   `e2e/test-app/src/App.tsx` (`api.ts` already filters the old columns) and a spec in
-   `e2e/tests/<name>-filter.spec.ts`.
+   `e2e/test-app/src/App.tsx` (`api.ts` already filters the old columns) and e2e
+   tests in the spec of its family, `e2e/tests/<family>-filter.spec.ts`: a
+   factory sharing a value type with another one joins that spec
+   (`multiSelectFilter` in `select-filter.spec.ts`, `numericRangeFilter` in
+   `numeric-filter.spec.ts`, `dateRangeFilter` in `date-filter.spec.ts`); a new
+   family gets its own spec.
 
 `textFilter` (`src/factories/textFilter.ts`) is the reference example.
 `customFilter` is the one factory without a built-in codec: its options make
