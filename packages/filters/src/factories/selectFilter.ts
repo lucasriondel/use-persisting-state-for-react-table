@@ -26,7 +26,6 @@ export const selectFilter = <const Id extends string, const V extends SelectValu
       codec,
       schema,
       options: resolved,
-      showSavedWhileLoading: options.showSavedWhileLoading ?? false,
       settings: { options: options.options },
     },
     options,

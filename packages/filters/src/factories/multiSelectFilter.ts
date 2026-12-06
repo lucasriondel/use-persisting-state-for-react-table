@@ -46,7 +46,6 @@ export const multiSelectFilter = <const Id extends string, const V extends Selec
       codec: listCodec(resolved),
       schema,
       options: resolved,
-      showSavedWhileLoading: options.showSavedWhileLoading ?? false,
       settings: { options: options.options },
     },
     options,

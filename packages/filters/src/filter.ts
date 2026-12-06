@@ -1,6 +1,6 @@
 import type { Codec } from "@upsrt/persistence";
 import { Option, Schema } from "effect";
-import type { FilterStatus, ResolvedOptions } from "./resolver.ts";
+import type { FilterStatus, ResolvedOptions, ResolverOptions } from "./resolver.ts";
 
 /** Where a Filter's value is saved: the URL's search params, or local storage. */
 export type StorageTarget = "url" | "localStorage";
@@ -83,7 +83,6 @@ export interface FilterDefinition<V> {
   readonly schema: Schema.Decoder<V>;
   /** The options `schema` checks against, when the Filter has a Resolver. */
   readonly options?: ResolvedOptions<unknown>;
-  readonly showSavedWhileLoading?: boolean;
   /**
    * What else the factory's options set (bounds, the Resolver), as plain data
    * for the Filter's `signature`. Functions in it stand for their source code.
@@ -98,11 +97,12 @@ const toSignature = (parts: ReadonlyArray<unknown>): string =>
 /** Builds a Filter from its type's definition and the user's options. */
 export const defineFilter = <Id extends string, V>(
   definition: FilterDefinition<V>,
-  options: FilterOptions<Id, V>,
+  // A factory taking a Resolver passes its `ResolverOptions` along too.
+  options: FilterOptions<Id, V> & ResolverOptions,
 ): Filter<Id, V> => {
   const columnId = options.column ?? options.id;
   const codec = options.codec ?? definition.codec;
-  const showSavedWhileLoading = definition.showSavedWhileLoading ?? false;
+  const showSavedWhileLoading = options.showSavedWhileLoading ?? false;
   return {
     kind: definition.kind,
     id: options.id,

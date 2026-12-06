@@ -26,8 +26,11 @@ public types (ADR 0001). No per-row matching (ADR 0002).
 - Every `Filter` has `status(): "ready" | "loading" | "error"` (`"error"`: the
   async Resolver rejected, the Filter has no options), `settled()` (resolves
   once not loading, never rejects) and `showSavedWhileLoading` (opt-in factory
-  option, off by default). `defineFilter` fills them from the definition's
-  optional `options`, so a factory without a Resolver is always `"ready"`.
+  option from `ResolverOptions`, off by default). `defineFilter` fills the
+  first two from the definition's optional `options`, so a factory without a
+  Resolver is always `"ready"`, and reads `showSavedWhileLoading` from the
+  user's options: a factory taking a Resolver extends `ResolverOptions` and
+  passes its options along, with nothing to forward by hand.
 - Every `Filter` has a `signature`: plain data summing up its declaration
   (kind, id, column, storage, codec, and the factory's `settings` such as
   bounds or the Resolver; functions stand for their source code). The adapter
