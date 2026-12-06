@@ -15,7 +15,9 @@
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "dev:e2e": "vite",
-    "changeset": "changeset"
+    "changeset": "changeset",
+    "version-packages": "changeset version && bun install",
+    "release": "bun run build && changeset publish"
   },
   "devDependencies": {
     "@changesets/cli": "^3.1.0",
