@@ -21,6 +21,10 @@ export interface Filter<Id extends string = string, V = unknown> {
   readonly parse: (value: unknown) => V | undefined;
 }
 
+/** Any Filter, whatever its id and value type: the element type of a filter list. */
+// `any`, not `unknown`: a Filter's codec takes its value as a parameter.
+export type AnyFilter = Filter<string, any>;
+
 /** Options every Filter factory accepts. */
 export interface FilterOptions<Id extends string, V> {
   /** Names the Filter, and the key its value is saved under. */
