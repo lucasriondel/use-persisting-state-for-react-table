@@ -16,15 +16,30 @@ public types (ADR 0001). No per-row matching (ADR 0002).
   `FilterDefinition<V>` (`kind`, built-in `codec`, Effect `schema` that accepts
   only the non-empty valid values) and the user's options.
 - `Resolver<T>` (`src/resolver.ts`): what supplies a Filter's options, a
-  static list or a sync function. Factories read options only through
-  `resolveOptions`, so async Resolvers (#10) extend that one place.
+  static list, a sync function or an async function. Factories wrap it with
+  `optionsOf(resolver)` and read options only through `current()`. A function
+  is detected as async on its first call (it returned a promise): it is then
+  called once, and `current()` is empty until it resolves.
+- Every `Filter` has `status(): "ready" | "loading" | "error"` (`"error"`: the
+  async Resolver rejected, the Filter has no options), `settled()` (resolves
+  once not loading, never rejects) and `showSavedWhileLoading` (opt-in factory
+  option, off by default). `defineFilter` fills them from the definition's
+  optional `options`, so a factory without a Resolver is always `"ready"`.
 - `@upsrt/filters/internal`: helpers for the adapter only (`storageCodec`,
   whose `onStale` callback tells the adapter to rewrite or remove a saved
-  value the Filter dropped or changed). Never re-exported by the published
-  package.
+  value the Filter dropped or changed; while the Filter is not ready it
+  restores a pending value instead, so storage keeps it) and `savedValue`
+  (turns a pending value into the Filter's value once the options load, or
+  shows it unchecked with `showSavedWhileLoading`). Never re-exported by the
+  published package.
 
 The adapter (`@upsrt/react-table`, `useTableState`) only uses the `Filter`
 interface, so a new factory needs no adapter change.
+
+`useTableState` returns `filterStatus` (each Filter's status by id) and
+re-renders when an async Resolver settles. While a Filter is loading or in
+error, its saved value stays in storage, unapplied (unless
+`showSavedWhileLoading`), and changes to other Filters do not touch it.
 
 ## Adding a factory
 
