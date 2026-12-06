@@ -4,6 +4,7 @@
 // the same day when read back in any other.
 import type { Codec } from "@upsrt/persistence";
 import { Schema, SchemaGetter } from "effect";
+import type { DayBounds } from "./bounds.ts";
 
 /** Local midnight of a calendar day. `setFullYear` keeps years before 100 as they are. */
 const localDay = (year: number, monthIndex: number, day: number): Date => {
@@ -41,14 +42,6 @@ export const parseDay = (raw: string): Date => {
 
 /** Saves a day as its local "YYYY-MM-DD". */
 export const dayCodec: Codec<Date> = { encode: formatDay, decode: parseDay };
-
-/** Bounds a day must fall within, both included. */
-export interface DayBounds {
-  /** The first day allowed. Its time of day is ignored. */
-  readonly min?: Date;
-  /** The last day allowed. Its time of day is ignored. */
-  readonly max?: Date;
-}
 
 /** The bounds as days, for a Filter's signature: their time of day is ignored. */
 export const daySettings = ({ min, max }: DayBounds) => ({ min: min && formatDay(min), max: max && formatDay(max) });

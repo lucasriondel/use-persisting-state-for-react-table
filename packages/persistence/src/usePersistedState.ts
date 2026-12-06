@@ -1,8 +1,27 @@
 import { Option } from "effect";
 import * as React from "react";
-import { type Codecs, codecFor, decode } from "./codec.ts";
+import type { Codec, Codecs } from "./codec.ts";
 import type { EntryStore } from "./store.ts";
 import type { Defaults, PersistedStateActions } from "./types.ts";
+
+// Kept here, not in codec.ts: codec.ts holds public types only, so the
+// published type declarations never import Effect (ADR 0001).
+const json: Codec<unknown> = {
+  encode: (value) => JSON.stringify(value),
+  decode: (raw) => JSON.parse(raw),
+};
+
+const codecFor = <T>(codecs: Codecs<T>, key: string): Codec<unknown> =>
+  (codecs as Record<string, Codec<unknown> | undefined>)[key] ?? json;
+
+/** Decodes a raw saved string, or none when the codec rejects it. */
+const decode = (codec: Codec<unknown>, raw: string): Option.Option<unknown> => {
+  try {
+    return Option.some(codec.decode(raw));
+  } catch {
+    return Option.none();
+  }
+};
 
 /** The codecs of a hook given none: one object, so the state stays stable across renders. */
 export const noCodecs: Codecs<{}> = {};

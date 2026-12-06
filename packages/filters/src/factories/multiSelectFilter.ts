@@ -1,6 +1,7 @@
 import type { Codec } from "@upsrt/persistence";
 import { Schema, SchemaGetter } from "effect";
-import { defineFilter, type Filter, type FilterOptions } from "../filter.ts";
+import { defineFilter } from "../defineFilter.ts";
+import type { Filter, FilterOptions } from "../filter.ts";
 import { optionsOf, type ResolvedOptions, type Resolver, type ResolverOptions } from "../resolver.ts";
 import { isOption, optionCodec, type SelectValue } from "./selectOption.ts";
 

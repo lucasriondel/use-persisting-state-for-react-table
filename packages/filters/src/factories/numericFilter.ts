@@ -1,5 +1,7 @@
-import { defineFilter, type Filter, type FilterOptions } from "../filter.ts";
-import { boundedNumber, type NumericBounds, numberCodec, numericSettings } from "./numberBounds.ts";
+import { defineFilter } from "../defineFilter.ts";
+import type { Filter, FilterOptions } from "../filter.ts";
+import type { NumericBounds } from "./bounds.ts";
+import { boundedNumber, numberCodec, numericSettings } from "./boundedNumber.ts";
 
 export interface NumericFilterOptions<Id extends string> extends FilterOptions<Id, number>, NumericBounds {}
 

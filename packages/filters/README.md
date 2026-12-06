@@ -15,9 +15,16 @@ public types (ADR 0001). No per-row matching (ADR 0002).
 - `FilterOptions<Id, V>`: options every factory accepts (`id`, `column?`,
   `codec?`, `storage?`). `defineFilter` handles them all, so a factory gets
   storage targets for free. A factory's own options interface extends it.
-- `defineFilter(definition, options)`: builds a `Filter` from a
-  `FilterDefinition<V>` (`kind`, built-in `codec`, Effect `schema` that accepts
-  only the non-empty valid values) and the user's options.
+- `defineFilter(definition, options)` (`src/defineFilter.ts`): builds a
+  `Filter` from a `FilterDefinition<V>` (`kind`, built-in `codec`, Effect
+  `schema` that accepts only the non-empty valid values) and the user's
+  options.
+- Effect stays out of the published type declarations: a module whose
+  exported types are public (`src/filter.ts`, `src/factories/bounds.ts`, the
+  persistence package's `src/codec.ts`) must not import `effect`. Effect-typed
+  helpers live in their own modules (`defineFilter.ts`, `calendarDay.ts`,
+  `boundedNumber.ts`). `packages/library/test/bundle.test.ts` checks the built
+  `index.d.ts` imports nothing but TanStack Table and React.
 - `Resolver<T>` (`src/resolver.ts`): what supplies a Filter's options, a
   static list, a sync function or an async function. Factories wrap it with
   `optionsOf(resolver)` and read options only through `current()`. A function
@@ -64,6 +71,10 @@ error, its saved value stays in storage, unapplied (unless
    - The built-in codec must round-trip `V` through a plain string without
      guessing types: never `JSON.parse` a value whose type is a string.
    - The schema decides what `parse` keeps: reject empty values, check bounds.
+   - Pass the options that change what `parse` accepts (bounds, a Resolver)
+     as `settings`, for the Filter's `signature`.
+   - Bounds and other plain option types go in `bounds.ts` (or another module
+     without Effect), never next to an Effect schema.
 2. `src/filter.ts`: add the factory's kind to `FilterKind`.
    `src/index.ts`: add one export line.
 3. `test/<name>Filter.test.ts` (`@effect/vitest`): column link, codec

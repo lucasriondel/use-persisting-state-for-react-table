@@ -1,17 +1,8 @@
 // Numbers shared by the numeric Filters: how a number is saved, and the
-// bounds a number must fall within.
+// check that it falls within its bounds.
 import type { Codec } from "@upsrt/persistence";
 import { Schema } from "effect";
-
-/** Bounds of a numeric Filter. A value outside them is rejected, never clamped. */
-export interface NumericBounds {
-  /** The smallest accepted value. */
-  readonly min?: number;
-  /** The largest accepted value. */
-  readonly max?: number;
-  /** The gap between accepted values, counted from `min` (or from 0 without one). */
-  readonly step?: number;
-}
+import type { NumericBounds } from "./bounds.ts";
 
 /** Saves the number as digits. A blank saved string restores as `NaN`, not `0`. */
 export const numberCodec: Codec<number> = {

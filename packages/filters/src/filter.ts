@@ -1,6 +1,5 @@
 import type { Codec } from "@upsrt/persistence";
-import { Option, Schema } from "effect";
-import type { FilterStatus, ResolvedOptions, ResolverOptions } from "./resolver.ts";
+import type { FilterStatus } from "./resolver.ts";
 
 /** Where a Filter's value is saved: the URL's search params, or local storage. */
 export type StorageTarget = "url" | "localStorage";
@@ -73,54 +72,3 @@ export interface FilterOptions<Id extends string, V> {
   /** Where the value is saved, overriding the filter list's default. */
   readonly storage?: StorageTarget;
 }
-
-/** What a factory knows about its Filter type. */
-export interface FilterDefinition<V> {
-  readonly kind: FilterKind;
-  /** The codec used when the user does not pass one. */
-  readonly codec: Codec<V>;
-  /** Accepts the non-empty values of this Filter type. Internal: never in the public API. */
-  readonly schema: Schema.Decoder<V>;
-  /** The options `schema` checks against, when the Filter has a Resolver. */
-  readonly options?: ResolvedOptions<unknown>;
-  /**
-   * What else the factory's options set (bounds, the Resolver), as plain data
-   * for the Filter's `signature`. Functions in it stand for their source code.
-   */
-  readonly settings?: unknown;
-}
-
-/** Plain data for a signature: a function stands for its source code. */
-const toSignature = (parts: ReadonlyArray<unknown>): string =>
-  JSON.stringify(parts, (_key, value: unknown) => (typeof value === "function" ? String(value) : value));
-
-/** Builds a Filter from its type's definition and the user's options. */
-export const defineFilter = <Id extends string, V>(
-  definition: FilterDefinition<V>,
-  // A factory taking a Resolver passes its `ResolverOptions` along too.
-  options: FilterOptions<Id, V> & ResolverOptions,
-): Filter<Id, V> => {
-  const columnId = options.column ?? options.id;
-  const codec = options.codec ?? definition.codec;
-  const showSavedWhileLoading = options.showSavedWhileLoading ?? false;
-  return {
-    kind: definition.kind,
-    id: options.id,
-    columnId,
-    codec,
-    storage: options.storage,
-    parse: (value) => Option.getOrUndefined(Schema.decodeUnknownOption(definition.schema)(value)),
-    status: definition.options?.status ?? (() => "ready"),
-    settled: definition.options?.settled ?? (() => Promise.resolve()),
-    showSavedWhileLoading,
-    signature: toSignature([
-      definition.kind,
-      options.id,
-      columnId,
-      options.storage ?? null,
-      showSavedWhileLoading,
-      codec,
-      definition.settings ?? null,
-    ]),
-  };
-};
