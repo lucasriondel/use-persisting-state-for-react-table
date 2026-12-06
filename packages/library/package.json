@@ -1,0 +1,42 @@
+{
+  "name": "use-persisting-state-for-react-table",
+  "version": "0.1.1",
+  "description": "Persist TanStack Table state (filters first) in the URL or local storage.",
+  "license": "MIT",
+  "author": "lucasriondel",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lucasriondel/use-persisting-state-for-react-table.git",
+    "directory": "packages/library"
+  },
+  "keywords": ["react", "tanstack-table", "react-table", "filters", "persistence", "url-state", "local-storage"],
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "effect": "^4.1.7"
+  },
+  "peerDependencies": {
+    "@tanstack/react-table": "^9.3.1",
+    "react": ">=18"
+  },
+  "devDependencies": {
+    "@upsrt/filters": "workspace:*",
+    "@upsrt/persistence": "workspace:*",
+    "@upsrt/react-table": "workspace:*"
+  }
+}
