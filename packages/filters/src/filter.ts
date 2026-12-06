@@ -1,0 +1,60 @@
+import type { Codec } from "@upsrt/persistence";
+import { Option, Schema } from "effect";
+
+/**
+ * One declared Filter: what a Filter factory returns. Plain data, table- and
+ * React-agnostic; the adapter reads it to drive the table and Persistence.
+ */
+export interface Filter<Id extends string = string, V = unknown> {
+  /** Which factory declared it, e.g. `"text"`. */
+  readonly kind: string;
+  /** Names the Filter, and the key its value is saved under. */
+  readonly id: Id;
+  /** The table column this Filter drives. Defaults to `id`. */
+  readonly columnId: string;
+  /** Turns the value into the string saved in storage, and back. */
+  readonly codec: Codec<V>;
+  /**
+   * Checks a value coming from the table or from storage: returns it as the
+   * Filter's value, or `undefined` when it is empty or not valid.
+   */
+  readonly parse: (value: unknown) => V | undefined;
+}
+
+/** Any Filter, whatever its id and value type: the element type of a filter list. */
+// `any`, not `unknown`: a Filter's codec takes its value as a parameter.
+export type AnyFilter = Filter<string, any>;
+
+/** The value type a Filter holds, e.g. `FilterValue<typeof nameFilter>` is `string`. */
+export type FilterValue<F extends AnyFilter> = F extends Filter<string, infer V> ? V : never;
+
+/** Options every Filter factory accepts. */
+export interface FilterOptions<Id extends string, V> {
+  /** Names the Filter, and the key its value is saved under. */
+  readonly id: Id;
+  /** The column this Filter drives, when it is not the column named `id`. */
+  readonly column?: string;
+  /** Replaces the factory's built-in codec. */
+  readonly codec?: Codec<V>;
+}
+
+/** What a factory knows about its Filter type. */
+export interface FilterDefinition<V> {
+  readonly kind: string;
+  /** The codec used when the user does not pass one. */
+  readonly codec: Codec<V>;
+  /** Accepts the non-empty values of this Filter type. Internal: never in the public API. */
+  readonly schema: Schema.Decoder<V>;
+}
+
+/** Builds a Filter from its type's definition and the user's options. */
+export const defineFilter = <Id extends string, V>(
+  definition: FilterDefinition<V>,
+  options: FilterOptions<Id, V>,
+): Filter<Id, V> => ({
+  kind: definition.kind,
+  id: options.id,
+  columnId: options.column ?? options.id,
+  codec: options.codec ?? definition.codec,
+  parse: (value) => Option.getOrUndefined(Schema.decodeUnknownOption(definition.schema)(value)),
+});

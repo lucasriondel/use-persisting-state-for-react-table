@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "e2e/test-app"
   ],
   "scripts": {
     "build": "bun run --filter use-persisting-state-for-react-table build",

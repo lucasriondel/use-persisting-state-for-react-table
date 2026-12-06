@@ -1,0 +1,10 @@
+{
+  "name": "@upsrt/e2e-test-app",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@upsrt/filters": "workspace:*",
+    "@upsrt/react-table": "workspace:*"
+  }
+}
