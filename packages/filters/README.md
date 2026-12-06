@@ -39,3 +39,7 @@ interface, so a new factory needs no adapter change.
    `e2e/tests/<name>-filter.spec.ts`.
 
 `textFilter` (`src/factories/textFilter.ts`) is the reference example.
+`customFilter` is the one factory without a built-in codec: its options make
+`codec` required, its value type comes from that codec, and its schema only
+rejects `undefined` and `null` (validation of saved values lives in
+`codec.decode`).
