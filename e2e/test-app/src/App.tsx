@@ -2,29 +2,39 @@ import {
   type ColumnFiltersState,
   columnFilteringFeature,
   createColumnHelper,
+  filterFn_arrIncludes,
   filterFn_includesString,
   filterFn_weakEquals,
   flexRender,
   tableFeatures,
   useTable,
 } from "@tanstack/react-table";
-import { type DateRange, dateFilter, dateRangeFilter, textFilter } from "@upsrt/filters";
+import { type DateRange, dateFilter, dateRangeFilter, multiSelectFilter, selectFilter, textFilter } from "@upsrt/filters";
 import { useTableState } from "@upsrt/react-table";
 import { useEffect, useState } from "react";
 import { fetchPersons, type Person, type PersonsResponse } from "./api";
 
 // Registered once at module level: only these features get state and APIs.
 // Filtering is manual (the mock server filters), but TanStack still resolves
-// the "auto" filterFn of each column (includesString for text, weakEquals for
-// date values), so they must be registered.
+// the "auto" filterFn of each column (includesString for text, arrIncludes for
+// lists, weakEquals for date values), so they must be registered.
 const features = tableFeatures({
   columnFilteringFeature,
-  filterFns: { includesString: filterFn_includesString, weakEquals: filterFn_weakEquals },
+  filterFns: {
+    includesString: filterFn_includesString,
+    arrIncludes: filterFn_arrIncludes,
+    weakEquals: filterFn_weakEquals,
+  },
 });
+
+const statuses = ["active", "inactive"] as const;
+const teams = ["finance", "sales", "hr", "dev"] as const;
 
 // One Filter per filterable column; each is linked to the column with its id.
 const filters = [
   textFilter({ id: "firstName" }),
+  selectFilter({ id: "status", options: statuses }),
+  multiSelectFilter({ id: "teams", options: () => teams }),
   dateFilter({ id: "birthdate", min: new Date(1940, 0, 1), max: new Date(2010, 11, 31) }),
   dateRangeFilter({ id: "hiringDate" }),
 ];
@@ -91,6 +101,10 @@ export function App() {
   });
 
   const firstName = table.getColumn("firstName");
+  const status = table.getColumn("status");
+  const pickedTeams = (table.getColumn("teams")?.getFilterValue() as ReadonlyArray<string> | undefined) ?? [];
+  const toggleTeam = (team: string, picked: boolean) =>
+    table.getColumn("teams")?.setFilterValue(picked ? [...pickedTeams, team] : pickedTeams.filter((t) => t !== team));
   const birthdate = table.getColumn("birthdate");
   const hiringDate = table.getColumn("hiringDate");
   const hiringRange = (hiringDate?.getFilterValue() as DateRange | undefined) ?? {};
@@ -109,6 +123,35 @@ export function App() {
             onChange={(event) => firstName?.setFilterValue(event.target.value)}
           />
         </label>
+        <label>
+          Status
+          <select
+            data-testid="status-filter"
+            value={(status?.getFilterValue() as string | undefined) ?? ""}
+            onChange={(event) => status?.setFilterValue(event.target.value)}
+          >
+            <option value="">All</option>
+            {statuses.map((value) => (
+              <option key={value} value={value}>
+                {value}
+              </option>
+            ))}
+          </select>
+        </label>
+        <fieldset data-testid="teams-filter">
+          <legend>Teams</legend>
+          {teams.map((team) => (
+            <label key={team}>
+              <input
+                data-testid={`teams-${team}`}
+                type="checkbox"
+                checked={pickedTeams.includes(team)}
+                onChange={(event) => toggleTeam(team, event.target.checked)}
+              />
+              {team}
+            </label>
+          ))}
+        </fieldset>
         <label>
           Birth date
           <input

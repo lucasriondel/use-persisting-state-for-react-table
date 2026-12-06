@@ -15,8 +15,13 @@ public types (ADR 0001). No per-row matching (ADR 0002).
 - `defineFilter(definition, options)`: builds a `Filter` from a
   `FilterDefinition<V>` (`kind`, built-in `codec`, Effect `schema` that accepts
   only the non-empty valid values) and the user's options.
-- `@upsrt/filters/internal`: helpers for the adapter only (`storageCodec`).
-  Never re-exported by the published package.
+- `Resolver<T>` (`src/resolver.ts`): what supplies a Filter's options, a
+  static list or a sync function. Factories read options only through
+  `resolveOptions`, so async Resolvers (#10) extend that one place.
+- `@upsrt/filters/internal`: helpers for the adapter only (`storageCodec`,
+  whose `onStale` callback tells the adapter to rewrite or remove a saved
+  value the Filter dropped or changed). Never re-exported by the published
+  package.
 
 The adapter (`@upsrt/react-table`, `useTableState`) only uses the `Filter`
 interface, so a new factory needs no adapter change.
