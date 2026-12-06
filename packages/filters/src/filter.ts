@@ -5,13 +5,25 @@ import type { FilterStatus, ResolvedOptions } from "./resolver.ts";
 /** Where a Filter's value is saved: the URL's search params, or local storage. */
 export type StorageTarget = "url" | "localStorage";
 
+/** Which factory declared a Filter: one kind per Filter factory. */
+export type FilterKind =
+  | "text"
+  | "select"
+  | "multiSelect"
+  | "numeric"
+  | "numericRange"
+  | "date"
+  | "dateRange"
+  | "boolean"
+  | "custom";
+
 /**
  * One declared Filter: what a Filter factory returns. Plain data, table- and
  * React-agnostic; the adapter reads it to drive the table and Persistence.
  */
 export interface Filter<Id extends string = string, V = unknown> {
   /** Which factory declared it, e.g. `"text"`. */
-  readonly kind: string;
+  readonly kind: FilterKind;
   /** Names the Filter, and the key its value is saved under. */
   readonly id: Id;
   /** The table column this Filter drives. Defaults to `id`. */
@@ -64,7 +76,7 @@ export interface FilterOptions<Id extends string, V> {
 
 /** What a factory knows about its Filter type. */
 export interface FilterDefinition<V> {
-  readonly kind: string;
+  readonly kind: FilterKind;
   /** The codec used when the user does not pass one. */
   readonly codec: Codec<V>;
   /** Accepts the non-empty values of this Filter type. Internal: never in the public API. */

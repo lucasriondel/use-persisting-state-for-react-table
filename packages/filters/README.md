@@ -7,7 +7,7 @@ public types (ADR 0001). No per-row matching (ADR 0002).
 ## Shapes
 
 - `Filter<Id, V>` (`src/filter.ts`): what a factory returns. Plain data:
-  `kind`, `id` (also the storage key), `columnId` (defaults to `id`),
+  `kind` (a `FilterKind`, one per factory), `id` (also the storage key), `columnId` (defaults to `id`),
   `codec: Codec<V>` (`{ encode, decode }` to and from a string),
   `storage: StorageTarget | undefined` (`"url"` or `"localStorage"`;
   `undefined` follows the list default given to `useTableState`) and
@@ -61,7 +61,8 @@ error, its saved value stays in storage, unapplied (unless
    - The built-in codec must round-trip `V` through a plain string without
      guessing types: never `JSON.parse` a value whose type is a string.
    - The schema decides what `parse` keeps: reject empty values, check bounds.
-2. `src/index.ts`: add one export line.
+2. `src/filter.ts`: add the factory's kind to `FilterKind`.
+   `src/index.ts`: add one export line.
 3. `test/<name>Filter.test.ts` (`@effect/vitest`): column link, codec
    round-trip, `parse` (valid, empty, invalid) and type-level tests with
    `expectTypeOf` (`Filter<"id", V>`, `FilterValue`). Coverage must stay 100%.
