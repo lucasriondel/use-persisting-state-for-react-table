@@ -5,3 +5,4 @@ export type { AnyFilter, Filter, FilterOptions, FilterValue } from "./filter.ts"
 export { type TextFilterOptions, textFilter } from "./factories/textFilter.ts";
 export { type SelectFilterOptions, type SelectValue, selectFilter } from "./factories/selectFilter.ts";
 export type { Resolver } from "./resolver.ts";
+export { type MultiSelectFilterOptions, multiSelectFilter } from "./factories/multiSelectFilter.ts";
