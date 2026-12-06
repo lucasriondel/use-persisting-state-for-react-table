@@ -1,7 +1,7 @@
 import * as React from "react";
 import type { Codecs } from "../codec.ts";
 import type { Defaults, PersistedStateActions } from "../types.ts";
-import { usePersistedState } from "../usePersistedState.ts";
+import { noCodecs, usePersistedState } from "../usePersistedState.ts";
 import { localStorageStore } from "./localStorageStore.ts";
 
 export type LocalStorageStateOptions<T> = {
@@ -19,7 +19,7 @@ export function useLocalStorageState<T extends Record<string, unknown>>(
   defaults: Defaults<T> | undefined,
   options: LocalStorageStateOptions<T>,
 ): [T, PersistedStateActions<T>] {
-  const { key, codecs = {} } = options;
+  const { key, codecs = noCodecs } = options;
   const store = React.useMemo(() => localStorageStore(key), [key]);
   return usePersistedState<T, string | null>(store, { defaults, codecs });
 }

@@ -4,6 +4,9 @@ import { type Codecs, codecFor, decode } from "./codec.ts";
 import type { EntryStore } from "./store.ts";
 import type { Defaults, PersistedStateActions } from "./types.ts";
 
+/** The codecs of a hook given none: one object, so the state stays stable across renders. */
+export const noCodecs: Codecs<{}> = {};
+
 type Config<T> = { readonly defaults: Defaults<T> | undefined; readonly codecs: Codecs<T> };
 
 const resolveDefaults = <T>(defaults: Defaults<T> | undefined): Record<string, unknown> =>
@@ -36,7 +39,11 @@ export const usePersistedState = <T extends Record<string, unknown>, Snapshot>(
   configRef.current = config;
 
   const snapshot = React.useSyncExternalStore(store.subscribe, store.getSnapshot, store.getServerSnapshot);
-  const state = React.useMemo(() => toState(store.read(snapshot), configRef.current), [store, snapshot]);
+  const { defaults, codecs } = config;
+  // Read again when the codecs or defaults change, not only the storage:
+  // pass stable ones (declared outside the component, or memoized) to keep
+  // the state stable across renders.
+  const state = React.useMemo(() => toState(store.read(snapshot), { defaults, codecs }), [store, snapshot, defaults, codecs]);
 
   const actions = React.useMemo((): PersistedStateActions<T> => {
     const current = () => toState(store.read(store.getSnapshot()), configRef.current);

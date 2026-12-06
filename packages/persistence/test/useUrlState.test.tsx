@@ -127,6 +127,20 @@ describe("useUrlState", () => {
     expect(search()).toBe("?page=9&f.page=3&f.q=\"hat\"");
   });
 
+  it("reads saved values again when its codecs or defaults change", () => {
+    visit("?tags=a,b");
+    const { result, rerender } = renderHook(
+      ({ codecs, defaults }: { codecs: { tags?: Codec<string[]> }; defaults: { page?: number } }) =>
+        useUrlState<{ tags?: string[]; page?: number }>(defaults, { codecs }),
+      { initialProps: { codecs: {}, defaults: {} } },
+    );
+    expect(result.current[0]).toEqual({});
+    rerender({ codecs: { tags: csv }, defaults: {} });
+    expect(result.current[0]).toEqual({ tags: ["a", "b"] });
+    rerender({ codecs: { tags: csv }, defaults: { page: 1 } });
+    expect(result.current[0]).toEqual({ tags: ["a", "b"], page: 1 });
+  });
+
   it("keeps two hooks on the same params in sync", () => {
     const first = renderHook(() => useUrlState<Search>());
     const second = renderHook(() => useUrlState<Search>());
