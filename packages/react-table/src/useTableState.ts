@@ -1,6 +1,6 @@
 import { type ColumnFiltersState, functionalUpdate, type OnChangeFn } from "@tanstack/react-table";
-import type { AnyFilter } from "@upsrt/filters";
-import { storageCodec } from "@upsrt/filters/internal";
+import type { AnyFilter, FilterStatus } from "@upsrt/filters";
+import { savedValue, storageCodec } from "@upsrt/filters/internal";
 import { type Codecs, useUrlState } from "@upsrt/persistence";
 import * as React from "react";
 
@@ -11,10 +11,20 @@ export interface TableStateOptions<Filters extends ReadonlyArray<AnyFilter>> {
   readonly urlNamespace?: string;
 }
 
+/** Where each Filter's options stand, by Filter id. */
+export type FilterStatuses<Filters extends ReadonlyArray<AnyFilter>> = {
+  readonly [F in Filters[number] as F["id"]]: FilterStatus;
+};
+
 /** Spread into `useTable` options: controlled state and its change handlers. */
-export interface TableState {
+export interface TableState<Filters extends ReadonlyArray<AnyFilter> = ReadonlyArray<AnyFilter>> {
   readonly state: { readonly columnFilters: ColumnFiltersState };
   readonly onColumnFiltersChange: OnChangeFn<ColumnFiltersState>;
+  /**
+   * Where each Filter's options stand: `"loading"` while its async Resolver
+   * loads, `"error"` once it was rejected, `"ready"` otherwise.
+   */
+  readonly filterStatus: FilterStatuses<Filters>;
 }
 
 type Saved = Record<string, unknown>;
@@ -33,14 +43,36 @@ const useStableFilters = (filters: ReadonlyArray<AnyFilter>): ReadonlyArray<AnyF
 };
 
 /**
+ * Each Filter's status, re-read when an async Resolver settles. Reading a
+ * status the first time calls the Filter's Resolver.
+ */
+const useFilterStatuses = (filters: ReadonlyArray<AnyFilter>): Readonly<Record<string, FilterStatus>> => {
+  const [, settled] = React.useReducer((count: number) => count + 1, 0);
+  React.useEffect(() => {
+    let mounted = true;
+    for (const filter of filters) {
+      if (filter.status() === "loading") void filter.settled().then(() => mounted && settled());
+    }
+    return () => {
+      mounted = false;
+    };
+  }, [filters]);
+  const statuses = filters.map((filter) => [filter.id, filter.status()] as const);
+  const signature = JSON.stringify(statuses);
+  // Kept stable while no status changes.
+  return React.useMemo(() => Object.fromEntries(statuses), [signature]);
+};
+
+/**
  * Persisting state for a TanStack Table v9 instance. Each Filter drives the
  * column filter of its linked column and is saved in the URL under its id.
  * Column filters of columns without a Filter are kept in memory only.
  */
 export function useTableState<const Filters extends ReadonlyArray<AnyFilter> = []>(
   options: TableStateOptions<Filters>,
-): TableState {
+): TableState<Filters> {
   const filters = useStableFilters(options.filters ?? noFilters);
+  const filterStatus = useFilterStatuses(filters);
   const { urlNamespace } = options;
 
   // Ids of the Filters whose saved string no longer matches their value, found
@@ -58,25 +90,36 @@ export function useTableState<const Filters extends ReadonlyArray<AnyFilter> = [
     ...(urlNamespace === undefined ? {} : { namespace: urlNamespace }),
   });
 
+  // Each Filter's value; a value saved while its options were loading is
+  // checked once they load.
+  const values = React.useMemo(
+    (): Saved =>
+      Object.fromEntries(
+        filters.map((filter) => [filter.id, savedValue(filter, saved[filter.id], () => stale.current.add(filter.id))]),
+      ),
+    // `filterStatus` too: a pending value is checked once its options load.
+    [filters, saved, filterStatus],
+  );
+
   // Saved values a Filter dropped or changed (e.g. no longer among the
   // options) are dropped or changed in storage too.
   React.useEffect(() => {
     if (stale.current.size === 0) return;
     const ids = [...stale.current];
     stale.current.clear();
-    storage.patch(Object.fromEntries(ids.map((id) => [id, saved[id]])));
-  }, [saved, storage]);
+    storage.patch(Object.fromEntries(ids.map((id) => [id, values[id]])));
+  }, [values, storage]);
 
   const [unmanaged, setUnmanaged] = React.useState<ColumnFiltersState>([]);
 
   const columnFilters = React.useMemo(
     (): ColumnFiltersState => [
       ...filters.flatMap((filter) =>
-        saved[filter.id] === undefined ? [] : [{ id: filter.columnId, value: saved[filter.id] }],
+        values[filter.id] === undefined ? [] : [{ id: filter.columnId, value: values[filter.id] }],
       ),
       ...unmanaged,
     ],
-    [filters, saved, unmanaged],
+    [filters, values, unmanaged],
   );
 
   // The latest column filters, also updated by each change so that several
@@ -86,18 +129,25 @@ export function useTableState<const Filters extends ReadonlyArray<AnyFilter> = [
 
   const onColumnFiltersChange = React.useCallback<OnChangeFn<ColumnFiltersState>>(
     (updater) => {
-      const next = functionalUpdate(updater, current.current);
+      const previous = current.current;
+      const next = functionalUpdate(updater, previous);
       current.current = next;
       const managed = new Set(filters.map((filter) => filter.columnId));
       setUnmanaged(next.filter((entry) => !managed.has(entry.id)));
+      const valueOf = (state: ColumnFiltersState, filter: AnyFilter) =>
+        state.find((entry) => entry.id === filter.columnId)?.value;
       storage.patch(
         Object.fromEntries(
-          filters.map((filter) => [filter.id, filter.parse(next.find((entry) => entry.id === filter.columnId)?.value)]),
+          filters
+            // A Filter whose options are not ready cannot check its value:
+            // its saved value stays as is unless this change touches it.
+            .filter((filter) => filter.status() === "ready" || valueOf(next, filter) !== valueOf(previous, filter))
+            .map((filter) => [filter.id, filter.parse(valueOf(next, filter))]),
         ),
       );
     },
     [filters, storage],
   );
 
-  return { state: { columnFilters }, onColumnFiltersChange };
+  return { state: { columnFilters }, onColumnFiltersChange, filterStatus: filterStatus as FilterStatuses<Filters> };
 }

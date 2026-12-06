@@ -1,6 +1,6 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "@effect/vitest";
-import { multiSelectFilter, selectFilter, textFilter } from "@upsrt/filters";
+import { afterEach, describe, expect, expectTypeOf, it } from "@effect/vitest";
+import { type FilterStatus, multiSelectFilter, selectFilter, textFilter } from "@upsrt/filters";
 import { useTableState } from "@upsrt/react-table";
 
 const visit = (search: string) => window.history.replaceState(null, "", `/${search}`);
@@ -195,5 +195,109 @@ describe("useTableState with a multiSelectFilter", () => {
     act(() => result.current.onColumnFiltersChange([{ id: "teams", value: [] }]));
     expect(search()).toBe("");
     expect(result.current.state.columnFilters).toEqual([]);
+  });
+});
+
+describe("useTableState with an async Resolver", () => {
+  const deferred = <T,>() => {
+    let resolve: (value: T) => void = () => {};
+    let reject: (error: unknown) => void = () => {};
+    const promise = new Promise<T>((done, fail) => ((resolve = done), (reject = fail)));
+    return { promise, resolve, reject };
+  };
+
+  const statusFilter = (showSavedWhileLoading = false) => {
+    const options = deferred<ReadonlyArray<string>>();
+    const filter = selectFilter({ id: "status", options: () => options.promise, showSavedWhileLoading });
+    return { filter, options };
+  };
+
+  it("tells which Filters are loading, and every Filter is ready otherwise", async () => {
+    const { filter, options } = statusFilter();
+    const { result } = renderHook(() => useTableState({ filters: [textFilter({ id: "firstName" }), filter] }));
+    expect(result.current.filterStatus).toEqual({ firstName: "ready", status: "loading" });
+    await act(async () => {
+      options.resolve(["active"]);
+      await filter.settled();
+    });
+    expect(result.current.filterStatus).toEqual({ firstName: "ready", status: "ready" });
+  });
+
+  it("types the status of each Filter by its id", () => {
+    const { result } = renderHook(() =>
+      useTableState({ filters: [textFilter({ id: "firstName" }), selectFilter({ id: "status", options: async () => ["active"] })] }),
+    );
+    expectTypeOf(result.current.filterStatus).toEqualTypeOf<{
+      readonly firstName: FilterStatus;
+      readonly status: FilterStatus;
+    }>();
+  });
+
+  it("restores a saved value only once the options load", async () => {
+    visit("?status=active");
+    const { filter, options } = statusFilter();
+    const { result } = renderHook(() => useTableState({ filters: [filter] }));
+    expect(result.current.state.columnFilters).toEqual([]);
+    expect(search()).toBe("?status=active");
+    await act(async () => {
+      options.resolve(["active", "inactive"]);
+      await filter.settled();
+    });
+    expect(result.current.state.columnFilters).toEqual([{ id: "status", value: "active" }]);
+    expect(search()).toBe("?status=active");
+  });
+
+  it("drops a saved value not among the loaded options, from the Filter and from the URL", async () => {
+    visit("?status=archived");
+    const { filter, options } = statusFilter(true);
+    const { result } = renderHook(() => useTableState({ filters: [filter] }));
+    expect(result.current.state.columnFilters).toEqual([{ id: "status", value: "archived" }]);
+    await act(async () => {
+      options.resolve(["active"]);
+      await filter.settled();
+    });
+    expect(result.current.state.columnFilters).toEqual([]);
+    expect(search()).toBe("");
+  });
+
+  it("shows a saved value before the options load when the Filter opts in", () => {
+    visit("?status=active");
+    const { filter } = statusFilter(true);
+    const { result } = renderHook(() => useTableState({ filters: [filter] }));
+    expect(result.current.state.columnFilters).toEqual([{ id: "status", value: "active" }]);
+  });
+
+  it("keeps a saved value in the URL while other Filters change", () => {
+    visit("?status=active");
+    const { filter } = statusFilter(true);
+    const { result } = renderHook(() => useTableState({ filters: [textFilter({ id: "firstName" }), filter] }));
+    act(() => result.current.onColumnFiltersChange((previous) => [...previous, { id: "firstName", value: "ada" }]));
+    expect(search()).toBe("?status=active&firstName=ada");
+    act(() => result.current.onColumnFiltersChange([{ id: "firstName", value: "grace" }]));
+    expect(search()).toBe("?firstName=grace");
+  });
+
+  it("is in error when the Resolver rejects, keeping the saved value in the URL without applying it", async () => {
+    visit("?status=active");
+    const { filter, options } = statusFilter();
+    const { result } = renderHook(() => useTableState({ filters: [filter] }));
+    await act(async () => {
+      options.reject(new Error("offline"));
+      await filter.settled();
+    });
+    expect(result.current.filterStatus).toEqual({ status: "error" });
+    expect(result.current.state.columnFilters).toEqual([]);
+    expect(search()).toBe("?status=active");
+  });
+
+  it("does not update after unmounting", async () => {
+    const { filter, options } = statusFilter();
+    const { unmount } = renderHook(() => useTableState({ filters: [filter] }));
+    unmount();
+    await act(async () => {
+      options.resolve(["active"]);
+      await filter.settled();
+    });
+    expect(filter.status()).toBe("ready");
   });
 });
