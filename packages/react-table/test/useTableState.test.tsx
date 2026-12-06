@@ -1,6 +1,6 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "@effect/vitest";
-import { multiSelectFilter, selectFilter, textFilter } from "@upsrt/filters";
+import { booleanFilter, type Codec, customFilter, multiSelectFilter, selectFilter, textFilter } from "@upsrt/filters";
 import { useTableState } from "@upsrt/react-table";
 
 const visit = (search: string) => window.history.replaceState(null, "", `/${search}`);
@@ -163,6 +163,30 @@ describe("useTableState with a selectFilter", () => {
   });
 });
 
+describe("useTableState with a booleanFilter", () => {
+  it("saves false as a value and restores it as a boolean", () => {
+    const filters = [booleanFilter({ id: "active" })];
+    const first = renderHook(() => useTableState({ filters }));
+    act(() => first.result.current.onColumnFiltersChange([{ id: "active", value: false }]));
+    expect(search()).toBe("?active=false");
+    first.unmount();
+    const { result } = renderHook(() => useTableState({ filters }));
+    expect(result.current.state.columnFilters).toEqual([{ id: "active", value: false }]);
+  });
+
+  it("restores true from the URL", () => {
+    visit("?active=true");
+    const { result } = renderHook(() => useTableState({ filters: [booleanFilter({ id: "active" })] }));
+    expect(result.current.state.columnFilters).toEqual([{ id: "active", value: true }]);
+  });
+
+  it("ignores a saved value that is not a boolean", () => {
+    visit("?active=yes");
+    const { result } = renderHook(() => useTableState({ filters: [booleanFilter({ id: "active" })] }));
+    expect(result.current.state.columnFilters).toEqual([]);
+  });
+});
+
 describe("useTableState with a multiSelectFilter", () => {
   const filters = [multiSelectFilter({ id: "teams", options: ["finance", "sales", "hr", "dev"] })];
 
@@ -294,5 +318,32 @@ describe("useTableState with a stale value in local storage", () => {
     expect(result.current.state.columnFilters).toEqual([{ id: "firstName", value: "ada" }]);
     expect(JSON.parse(window.localStorage.getItem("data-table") ?? "{}")).toEqual({});
     expect(search()).toBe("?firstName=ada");
+  });
+});
+
+describe("useTableState with a customFilter", () => {
+  const letters: Codec<{ from: string; to: string }> = {
+    encode: ({ from, to }) => `${from}-${to}`,
+    decode: (raw) => {
+      const match = /^([A-Z])-([A-Z])$/.exec(raw);
+      if (!match) throw new Error("not a letter range");
+      return { from: match[1]!, to: match[2]! };
+    },
+  };
+
+  it("saves its value through its codec and restores it after a reload", () => {
+    const filters = [customFilter({ id: "lastName", codec: letters })];
+    const first = renderHook(() => useTableState({ filters }));
+    act(() => first.result.current.onColumnFiltersChange([{ id: "lastName", value: { from: "A", to: "M" } }]));
+    expect(search()).toBe("?lastName=A-M");
+    first.unmount();
+    const { result } = renderHook(() => useTableState({ filters }));
+    expect(result.current.state.columnFilters).toEqual([{ id: "lastName", value: { from: "A", to: "M" } }]);
+  });
+
+  it("ignores a saved value its codec rejects", () => {
+    visit("?lastName=whatever");
+    const { result } = renderHook(() => useTableState({ filters: [customFilter({ id: "lastName", codec: letters })] }));
+    expect(result.current.state.columnFilters).toEqual([]);
   });
 });

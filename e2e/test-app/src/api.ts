@@ -69,11 +69,26 @@ export const fetchPersons = async (
       );
     }
 
-    if (filter.id === "lastName") {
+    if (filter.id === "email") {
       const text = String(filter.value).toLowerCase();
       filteredPersons = filteredPersons.filter((person) =>
-        person.lastName.toLowerCase().includes(text)
+        person.email.toLowerCase().includes(text)
       );
+    }
+
+    if (filter.id === "active") {
+      const active = filter.value as boolean;
+      filteredPersons = filteredPersons.filter(
+        (person) => (person.status === "active") === active
+      );
+    }
+
+    if (filter.id === "lastName") {
+      const { from, to } = filter.value as { from: string; to: string };
+      filteredPersons = filteredPersons.filter((person) => {
+        const initial = person.lastName.charAt(0).toUpperCase();
+        return initial >= from && initial <= to;
+      });
     }
 
     if (filter.id === "age") {
