@@ -41,6 +41,19 @@ function isEmptyFilterValue(value: unknown) {
   return false;
 }
 
+/** The teams a person can be in. */
+export const teams = ["finance", "sales", "hr", "dev"] as const;
+
+/**
+ * Mock API function for fetching the teams, slower than the persons so a
+ * saved teams Filter waits for them. Rejects when `fail` is set.
+ */
+export const fetchTeams = async (fail = false): Promise<typeof teams> => {
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  if (fail) throw new Error("Teams are unavailable");
+  return teams;
+};
+
 // Mock API function for fetching persons with server-side processing
 export const fetchPersons = async (
   request: PersonsRequest
