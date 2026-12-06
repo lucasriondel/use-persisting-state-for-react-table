@@ -8,6 +8,13 @@ describe("textFilter", () => {
     expect(filter.columnId).toBe("firstName");
   });
 
+  it("has no options to load, so it is always ready and shows its saved value", async () => {
+    const filter = textFilter({ id: "q" });
+    expect(filter.status()).toBe("ready");
+    await expect(filter.settled()).resolves.toBeUndefined();
+    expect(filter.showSavedWhileLoading).toBe(false);
+  });
+
   it("can be linked to another column", () => {
     expect(textFilter({ id: "name", column: "firstName" }).columnId).toBe("firstName");
   });

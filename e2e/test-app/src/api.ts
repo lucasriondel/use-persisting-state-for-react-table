@@ -41,6 +41,19 @@ function isEmptyFilterValue(value: unknown) {
   return false;
 }
 
+/** The teams a person can be in. */
+export const teams = ["finance", "sales", "hr", "dev"] as const;
+
+/**
+ * Mock API function for fetching the teams, slower than the persons so a
+ * saved teams Filter waits for them. Rejects when `fail` is set.
+ */
+export const fetchTeams = async (fail = false): Promise<typeof teams> => {
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  if (fail) throw new Error("Teams are unavailable");
+  return teams;
+};
+
 // The local calendar day of a Date, as "YYYY-MM-DD"
 const toDay = (date: Date) =>
   `${String(date.getFullYear()).padStart(4, "0")}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;

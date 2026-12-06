@@ -39,6 +39,25 @@ describe("multiSelectFilter", () => {
     });
   });
 
+  describe("with an async function as Resolver", () => {
+    it("keeps no value until its options load, then keeps the loaded options only", async () => {
+      const filter = multiSelectFilter({ id: "teams", options: async () => ["dev", "hr"], showSavedWhileLoading: true });
+      expect(filter.status()).toBe("loading");
+      expect(filter.showSavedWhileLoading).toBe(true);
+      expect(filter.parse(["dev"])).toBeUndefined();
+      await filter.settled();
+      expect(filter.status()).toBe("ready");
+      expect(filter.parse(["dev", "sales"])).toEqual(["dev"]);
+    });
+
+    it("infers the value type from what the Resolver resolves to", () => {
+      const teams = ["dev", "hr"] as const;
+      expectTypeOf(multiSelectFilter({ id: "teams", options: async () => teams })).toEqualTypeOf<
+        Filter<"teams", ReadonlyArray<"dev" | "hr">>
+      >();
+    });
+  });
+
   describe("types", () => {
     it("infers a list of the options as its value", () => {
       const filter = multiSelectFilter({ id: "teams", options: ["finance", "sales"] });

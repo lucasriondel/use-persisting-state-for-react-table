@@ -1,5 +1,6 @@
 import type { Codec } from "@upsrt/persistence";
 import { Option, Schema } from "effect";
+import type { FilterStatus, Options } from "./resolver.ts";
 
 /** Where a Filter's value is saved: the URL's search params, or local storage. */
 export type StorageTarget = "url" | "localStorage";
@@ -24,6 +25,15 @@ export interface Filter<Id extends string = string, V = unknown> {
    * Filter's value, or `undefined` when it is empty or not valid.
    */
   readonly parse: (value: unknown) => V | undefined;
+  /**
+   * Where the Filter's options stand: always `"ready"` unless an async
+   * Resolver supplies them. The first call calls the Resolver.
+   */
+  readonly status: () => FilterStatus;
+  /** Settles (never rejects) once `status()` is no longer `"loading"`. */
+  readonly settled: () => Promise<void>;
+  /** Whether saved values are shown before the options load, unchecked. */
+  readonly showSavedWhileLoading: boolean;
 }
 
 /** Any Filter, whatever its id and value type: the element type of a filter list. */
@@ -52,6 +62,9 @@ export interface FilterDefinition<V> {
   readonly codec: Codec<V>;
   /** Accepts the non-empty values of this Filter type. Internal: never in the public API. */
   readonly schema: Schema.Decoder<V>;
+  /** The options `schema` checks against, when the Filter has a Resolver. */
+  readonly options?: Options<unknown>;
+  readonly showSavedWhileLoading?: boolean;
 }
 
 /** Builds a Filter from its type's definition and the user's options. */
@@ -65,4 +78,7 @@ export const defineFilter = <Id extends string, V>(
   codec: options.codec ?? definition.codec,
   storage: options.storage,
   parse: (value) => Option.getOrUndefined(Schema.decodeUnknownOption(definition.schema)(value)),
+  status: definition.options?.status ?? (() => "ready"),
+  settled: definition.options?.settled ?? (() => Promise.resolve()),
+  showSavedWhileLoading: definition.showSavedWhileLoading ?? false,
 });

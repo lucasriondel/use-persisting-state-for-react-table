@@ -27,7 +27,7 @@ import {
 } from "@upsrt/filters";
 import { useTableState } from "@upsrt/react-table";
 import { useEffect, useState } from "react";
-import { fetchPersons, type Person, type PersonsResponse } from "./api";
+import { fetchPersons, fetchTeams, type Person, type PersonsResponse, teams } from "./api";
 
 // Registered once at module level: only these features get state and APIs.
 // Filtering is manual (the mock server filters), but TanStack still resolves
@@ -45,7 +45,8 @@ const features = tableFeatures({
 });
 
 const statuses = ["active", "inactive"] as const;
-const teams = ["finance", "sales", "hr", "dev"] as const;
+// `?e2e.teamsOptions=fail` makes the teams Resolver reject.
+const failTeams = new URLSearchParams(window.location.search).get("e2e.teamsOptions") === "fail";
 
 // One Filter per filterable column; each is linked to the column with its id.
 // A letter range on last names, e.g. `{ from: "A", to: "M" }`, saved as `A-M`.
@@ -62,11 +63,12 @@ const letterRangeCodec: Codec<LetterRange> = {
 const SALARY_BOUNDS = { min: 0, max: 200000 } as const;
 
 // Filters are saved in the URL by default; email overrides that with local storage.
+// The teams options come from a slow async Resolver.
 const filters = [
   textFilter({ id: "firstName" }),
   textFilter({ id: "email", storage: "localStorage" }),
   selectFilter({ id: "status", options: statuses }),
-  multiSelectFilter({ id: "teams", options: () => teams }),
+  multiSelectFilter({ id: "teams", options: () => fetchTeams(failTeams) }),
   booleanFilter({ id: "active" }),
   customFilter({ id: "lastName", codec: letterRangeCodec }),
   numericFilter({ id: "age", min: 0, max: 120 }),
@@ -107,12 +109,16 @@ const columns = ch.columns([
 
 const PAGE_SIZE = 10;
 
-/** Fetches the filtered persons from the mock server, as a server-side table would. */
-const usePersons = (columnFilters: ColumnFiltersState) => {
+/**
+ * Fetches the filtered persons from the mock server, as a server-side table
+ * would, once `enabled` (no Filter is still loading its options).
+ */
+const usePersons = (columnFilters: ColumnFiltersState, enabled: boolean) => {
   const [response, setResponse] = useState<PersonsResponse | undefined>(undefined);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    if (!enabled) return;
     let cancelled = false;
     setLoading(true);
     fetchPersons({ pagination: { pageIndex: 0, pageSize: PAGE_SIZE }, filters: columnFilters }).then((next) => {
@@ -123,14 +129,15 @@ const usePersons = (columnFilters: ColumnFiltersState) => {
     return () => {
       cancelled = true;
     };
-  }, [columnFilters]);
+  }, [columnFilters, enabled]);
 
   return { response, loading };
 };
 
 export function App() {
   const tableState = useTableState({ filters, urlNamespace: "test-table", localStorageKey: "e2e-test-table" });
-  const { response, loading } = usePersons(tableState.state.columnFilters);
+  const filtersLoading = Object.values(tableState.filterStatus).includes("loading");
+  const { response, loading } = usePersons(tableState.state.columnFilters, !filtersLoading);
 
   const table = useTable({
     features,
@@ -195,6 +202,7 @@ export function App() {
         </label>
         <fieldset data-testid="teams-filter">
           <legend>Teams</legend>
+          <output data-testid="teams-filter-status">{tableState.filterStatus.teams}</output>
           {teams.map((team) => (
             <label key={team}>
               <input
