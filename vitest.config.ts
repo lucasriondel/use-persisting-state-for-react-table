@@ -13,6 +13,11 @@ export default defineConfig({
           lines: 100,
           branches: 100,
         },
+        // So must the persistence package every Filter is saved through (see #6).
+        "packages/persistence/src/**": {
+          lines: 100,
+          branches: 100,
+        },
       },
     },
   },
