@@ -3,9 +3,6 @@
 import type { Codec } from "@upsrt/persistence";
 import type { Filter } from "./filter.ts";
 
-/** The value type a Filter holds. */
-export type FilterValue<F> = F extends Filter<string, infer V> ? V : never;
-
 /**
  * The codec a Filter is saved through: the Filter's own codec, followed by its
  * parse step. A saved value that does not decode to a valid, non-empty value

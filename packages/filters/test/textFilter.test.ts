@@ -1,5 +1,5 @@
 import { describe, expect, expectTypeOf, it } from "@effect/vitest";
-import { type Codec, type Filter, textFilter } from "@upsrt/filters";
+import { type Codec, type Filter, type FilterValue, textFilter } from "@upsrt/filters";
 
 describe("textFilter", () => {
   it("is linked to the column with the same id by default", () => {
@@ -13,7 +13,9 @@ describe("textFilter", () => {
   });
 
   it("infers its id and a string value", () => {
-    expectTypeOf(textFilter({ id: "firstName" })).toEqualTypeOf<Filter<"firstName", string>>();
+    const filter = textFilter({ id: "firstName" });
+    expectTypeOf(filter).toEqualTypeOf<Filter<"firstName", string>>();
+    expectTypeOf<FilterValue<typeof filter>>().toEqualTypeOf<string>();
   });
 
   describe("built-in codec", () => {
@@ -33,6 +35,8 @@ describe("textFilter", () => {
   it("accepts a replacement codec", () => {
     const upper: Codec<string> = { encode: (v) => v.toUpperCase(), decode: (raw) => raw.toLowerCase() };
     expect(textFilter({ id: "q", codec: upper }).codec).toBe(upper);
+    // @ts-expect-error a text Filter's codec must handle strings
+    textFilter({ id: "q", codec: { encode: (v: number) => String(v), decode: Number } });
   });
 
   describe("parse", () => {

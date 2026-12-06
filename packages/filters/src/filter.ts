@@ -25,6 +25,9 @@ export interface Filter<Id extends string = string, V = unknown> {
 // `any`, not `unknown`: a Filter's codec takes its value as a parameter.
 export type AnyFilter = Filter<string, any>;
 
+/** The value type a Filter holds, e.g. `FilterValue<typeof nameFilter>` is `string`. */
+export type FilterValue<F extends AnyFilter> = F extends Filter<string, infer V> ? V : never;
+
 /** Options every Filter factory accepts. */
 export interface FilterOptions<Id extends string, V> {
   /** Names the Filter, and the key its value is saved under. */
