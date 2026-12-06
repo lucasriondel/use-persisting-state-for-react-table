@@ -1,0 +1,22 @@
+{
+  "name": "@upsrt/react-table",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@upsrt/filters": "workspace:*",
+    "@upsrt/persistence": "workspace:*",
+    "effect": "^4.1.7"
+  },
+  "peerDependencies": {
+    "@tanstack/react-table": "^9.3.1",
+    "react": ">=18"
+  }
+}

@@ -87,3 +87,6 @@ temp/
 
 playwright-report/
 test-results/
+# Library bundle built by its tests
+dist-test/
+dist-e2e/
