@@ -354,10 +354,27 @@ export function usePageState() {
 }
 ```
 
-A key set to `undefined` or to its default is removed from storage. Actions:
-`setState`, `set`, `patch`, `remove`, `clear`. `useUrlState` also takes
-`codecs` and `history: "replace" | "push"`; `useLocalStorageState` takes
-`codecs`.
+`useUrlState(defaults?, options?)` keeps one search param per key:
+
+| Option      | Default     | Meaning                                                         |
+| ----------- | ----------- | --------------------------------------------------------------- |
+| `codecs`    | none        | A codec per key; keys without one are saved as JSON.            |
+| `namespace` | none        | Prefix for the search params, then named `${namespace}.${key}`. |
+| `history`   | `"replace"` | Whether a write replaces the history entry or pushes a new one. |
+
+`useLocalStorageState(defaults, options)` keeps the whole object under one
+local storage key, as JSON:
+
+| Option   | Default    | Meaning                                              |
+| -------- | ---------- | ---------------------------------------------------- |
+| `key`    | (required) | The local storage key.                               |
+| `codecs` | none       | A codec per key; keys without one are saved as JSON. |
+
+Both return `[state, actions]`. A key set to `undefined` or to its default is
+removed from storage. Actions: `setState`, `set`, `patch`, `remove`, `clear`.
+A saved value its codec cannot decode is ignored. The state is read again when
+storage, `codecs` or `defaults` change: declare them outside the component (or
+memoize them) to keep the state stable across renders.
 
 ## Development
 
