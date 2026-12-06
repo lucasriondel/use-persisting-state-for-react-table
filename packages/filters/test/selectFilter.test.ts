@@ -35,6 +35,55 @@ describe("selectFilter", () => {
     });
   });
 
+  describe("with an async function as Resolver", () => {
+    it("is ready at once when its Resolver is a list or a sync function", async () => {
+      const listed = selectFilter({ id: "status", options: ["active"] });
+      expect(listed.status()).toBe("ready");
+      await expect(listed.settled()).resolves.toBeUndefined();
+      const filter = selectFilter({ id: "status", options: () => ["active"] });
+      expect(filter.status()).toBe("ready");
+      await expect(filter.settled()).resolves.toBeUndefined();
+    });
+
+    it("is loading until the promise resolves, then checks values against the loaded options", async () => {
+      let resolve: (options: ReadonlyArray<string>) => void = () => {};
+      const promise = new Promise<ReadonlyArray<string>>((done) => (resolve = done));
+      const filter = selectFilter({ id: "status", options: () => promise });
+      expect(filter.status()).toBe("loading");
+      expect(filter.parse("active")).toBeUndefined();
+      resolve(["active", "inactive"]);
+      await filter.settled();
+      expect(filter.status()).toBe("ready");
+      expect(filter.parse("active")).toBe("active");
+      expect(filter.parse("archived")).toBeUndefined();
+    });
+
+    it("calls the async Resolver once", async () => {
+      let calls = 0;
+      const filter = selectFilter({ id: "size", options: async () => (calls++, [1, 2]) });
+      filter.status();
+      await filter.settled();
+      expect(filter.parse(2)).toBe(2);
+      expect(filter.codec.decode("2")).toBe(2);
+      expect(calls).toBe(1);
+    });
+
+    it("is in error, with no options, when the promise rejects", async () => {
+      const filter = selectFilter({ id: "status", options: () => Promise.reject(new Error("offline")) });
+      expect(filter.status()).toBe("loading");
+      await filter.settled();
+      expect(filter.status()).toBe("error");
+      expect(filter.parse("active")).toBeUndefined();
+    });
+
+    it("does not show saved values before its options load unless asked to", () => {
+      expect(selectFilter({ id: "status", options: async () => ["active"] }).showSavedWhileLoading).toBe(false);
+      expect(
+        selectFilter({ id: "status", options: async () => ["active"], showSavedWhileLoading: true }).showSavedWhileLoading,
+      ).toBe(true);
+    });
+  });
+
   describe("types", () => {
     it("infers the value type from a static list of options", () => {
       const filter = selectFilter({ id: "status", options: ["active", "inactive"] });
@@ -50,6 +99,16 @@ describe("selectFilter", () => {
       >();
       const loaded: string[] = [];
       expectTypeOf(selectFilter({ id: "status", options: () => loaded })).toEqualTypeOf<Filter<"status", string>>();
+    });
+
+    it("infers the value type from what an async Resolver resolves to", () => {
+      const statuses = ["active", "inactive"] as const;
+      expectTypeOf(selectFilter({ id: "status", options: async () => statuses })).toEqualTypeOf<
+        Filter<"status", "active" | "inactive">
+      >();
+      expectTypeOf(selectFilter({ id: "size", options: () => Promise.resolve([1, 2]) })).toEqualTypeOf<
+        Filter<"size", number>
+      >();
     });
 
     it("only accepts string or number options", () => {
