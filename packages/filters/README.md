@@ -34,13 +34,16 @@ public types (ADR 0001). No per-row matching (ADR 0002).
   keeps a Filter from one render to the next while its signature is the same.
   A factory whose options change what `parse` accepts passes them to
   `defineFilter` as `settings`.
-- `@upsrt/filters/internal`: helpers for the adapter only (`storageCodec`,
-  whose `onStale` callback tells the adapter to rewrite or remove a saved
-  value the Filter dropped or changed; while the Filter is not ready it
-  restores a pending value instead, so storage keeps it) and `savedValue`
-  (turns a pending value into the Filter's value once the options load, or
-  shows it unchecked with `showSavedWhileLoading`). Never re-exported by the
-  published package.
+- `@upsrt/filters/internal`: helpers for the adapter only. `storageCodec`
+  never reads a saved string: it hands it over as a `SavedString` (and saves
+  one back as is), so storage keeps it while the Filter's options are not
+  ready. `restore(filter, saved)` then returns `{ value, stale }`: the value
+  read through the Filter's codec and `parse` step, and whether storage should
+  be rewritten because the Filter dropped or changed it. While the options are
+  not ready it is never stale, and the value is none (or, with
+  `showSavedWhileLoading`, the codec's reading, unchecked). Both are pure, so
+  the adapter can call them during render. Never re-exported by the published
+  package.
 
 The adapter (`@upsrt/react-table`, `useTableState`) only uses the `Filter`
 interface, so a new factory needs no adapter change.

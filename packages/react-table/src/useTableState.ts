@@ -1,6 +1,6 @@
 import { type ColumnFiltersState, functionalUpdate, type OnChangeFn } from "@tanstack/react-table";
 import type { AnyFilter, FilterStatus, StorageTarget } from "@upsrt/filters";
-import { savedValue, storageCodec } from "@upsrt/filters/internal";
+import { type Restored, restore, storageCodec } from "@upsrt/filters/internal";
 import { type Codecs, useLocalStorageState, useUrlState } from "@upsrt/persistence";
 import * as React from "react";
 
@@ -55,11 +55,9 @@ const useStableFilters = (filters: ReadonlyArray<AnyFilter>): ReadonlyArray<AnyF
   return stable;
 };
 
-/** The storage codecs of the given Filters; each adds its Filter's id to `stale` when its saved string is stale. */
-const codecsOf = (filters: ReadonlyArray<AnyFilter>, stale: Set<string>): Codecs<Saved> =>
-  Object.fromEntries(
-    filters.map((filter) => [filter.id, storageCodec(filter, () => stale.add(filter.id))]),
-  ) as Codecs<Saved>;
+/** The storage codecs of the given Filters, by Filter id. */
+const codecsOf = (filters: ReadonlyArray<AnyFilter>): Codecs<Saved> =>
+  Object.fromEntries(filters.map((filter) => [filter.id, storageCodec(filter)])) as Codecs<Saved>;
 
 const valueOf = (state: ColumnFiltersState, filter: AnyFilter): unknown =>
   state.find((entry) => entry.id === filter.columnId)?.value;
@@ -78,7 +76,9 @@ const valuesOf = (filters: ReadonlyArray<AnyFilter>, previous: ColumnFiltersStat
 
 /**
  * Each Filter's status, re-read when an async Resolver settles. Reading a
- * status the first time calls the Filter's Resolver.
+ * status the first time calls the Filter's Resolver, during render: that call
+ * is made once per Filter and its result kept by the Filter, so reading again
+ * (in a render React discards, then in the next one) calls nothing more.
  */
 const useFilterStatuses = (filters: ReadonlyArray<AnyFilter>): Readonly<Record<string, FilterStatus>> => {
   const [, rerender] = React.useReducer((count: number) => count + 1, 0);
@@ -118,11 +118,8 @@ export function useTableState<const Filters extends ReadonlyArray<AnyFilter> = [
     return [filters.filter((filter) => !inLocal(filter)), filters.filter(inLocal)] as const;
   }, [filters, defaultTarget]);
 
-  // Ids of the Filters whose saved string no longer matches their value, found
-  // while reading storage; rewritten (or removed) once the render is committed.
-  const stale = React.useRef(new Set<string>());
-  const urlCodecs = React.useMemo(() => codecsOf(urlFilters, stale.current), [urlFilters]);
-  const localCodecs = React.useMemo(() => codecsOf(localFilters, stale.current), [localFilters]);
+  const urlCodecs = React.useMemo(() => codecsOf(urlFilters), [urlFilters]);
+  const localCodecs = React.useMemo(() => codecsOf(localFilters), [localFilters]);
   const [urlSaved, urlStorage] = useUrlState<Saved>(undefined, {
     codecs: urlCodecs,
     ...(urlNamespace === undefined ? {} : { namespace: urlNamespace }),
@@ -132,32 +129,34 @@ export function useTableState<const Filters extends ReadonlyArray<AnyFilter> = [
     codecs: localCodecs,
   });
 
-  // Each Filter's value; a value saved while its options were loading is
-  // checked once they load.
-  const values = React.useMemo((): Saved => {
+  // What each Filter makes of its saved string; a string saved while its
+  // options were loading is checked once they load. Worked out from this
+  // render's inputs only, so a render React discards leaves nothing behind.
+  const restored = React.useMemo((): Readonly<Record<string, Restored<unknown>>> => {
     const local = new Set(localFilters);
     return Object.fromEntries(
-      filters.map((filter) => {
-        const saved = (local.has(filter) ? localSaved : urlSaved)[filter.id];
-        return [filter.id, savedValue(filter, saved, () => stale.current.add(filter.id))];
-      }),
+      filters.map((filter) => [filter.id, restore(filter, (local.has(filter) ? localSaved : urlSaved)[filter.id])]),
     );
     // `filterStatus` too: a pending value is checked once its options load.
   }, [filters, localFilters, urlSaved, localSaved, filterStatus]);
 
+  const values = React.useMemo(
+    (): Saved => Object.fromEntries(Object.entries(restored).map(([id, { value }]) => [id, value])),
+    [restored],
+  );
+
   // Saved values a Filter dropped or changed (e.g. no longer among the
-  // options) are dropped or changed in storage too.
+  // options) are dropped or changed in storage too, once the render commits.
   React.useEffect(() => {
-    if (stale.current.size === 0) return;
-    const ids = new Set(stale.current);
-    stale.current.clear();
     const staleOf = (targetFilters: ReadonlyArray<AnyFilter>): Saved =>
-      Object.fromEntries(targetFilters.filter((filter) => ids.has(filter.id)).map((filter) => [filter.id, values[filter.id]]));
+      Object.fromEntries(
+        targetFilters.filter((filter) => restored[filter.id]?.stale).map((filter) => [filter.id, values[filter.id]]),
+      );
     const urlStale = staleOf(urlFilters);
     const localStale = staleOf(localFilters);
     if (Object.keys(urlStale).length > 0) urlStorage.patch(urlStale);
     if (Object.keys(localStale).length > 0) localStorage.patch(localStale);
-  }, [urlFilters, localFilters, values, urlStorage, localStorage]);
+  }, [urlFilters, localFilters, restored, values, urlStorage, localStorage]);
 
   const [unmanaged, setUnmanaged] = React.useState<ColumnFiltersState>([]);
 

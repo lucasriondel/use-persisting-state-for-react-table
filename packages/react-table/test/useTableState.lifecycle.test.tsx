@@ -1,4 +1,4 @@
-import { act, cleanup, renderHook } from "@testing-library/react";
+import { act, cleanup, render, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "@effect/vitest";
 import { type AnyFilter, type Codec, type FilterStatus, numericFilter, selectFilter, textFilter } from "@upsrt/filters";
 import { useTableState } from "@upsrt/react-table";
@@ -90,5 +90,39 @@ describe("useTableState with Filters declared inline", () => {
     await act(async () => {});
     expect(result.current.filterStatus).toEqual({ status: "ready" });
     expect(calls).toBe(1);
+  });
+});
+
+describe("useTableState in a render React discards", () => {
+  const search = () => decodeURIComponent(window.location.search);
+  const never = new Promise<never>(() => {});
+
+  it("does not act on what a discarded render read from storage", async () => {
+    visit("?status=archived");
+    // Loading: its saved value stays in the URL, unapplied.
+    const loading = [textFilter({ id: "firstName" }), selectFilter({ id: "status", options: () => never })];
+    // Would drop the saved value, but its render never commits.
+    const dropping = [textFilter({ id: "firstName" }), selectFilter({ id: "status", column: "state", options: ["active"] })];
+    let latest: ReturnType<typeof useTableState> | undefined;
+    let show: (filters: typeof dropping) => void = () => {};
+    const Suspend = ({ when }: { when: boolean }) => (when ? React.use(never) : null);
+    const Table = () => {
+      const [filters, setFilters] = React.useState<ReadonlyArray<AnyFilter>>(loading);
+      show = setFilters;
+      const tableState = useTableState({ filters });
+      // The committed render's state only.
+      React.useEffect(() => {
+        latest = tableState;
+      });
+      return <Suspend when={filters === dropping} />;
+    };
+    render(
+      <React.Suspense fallback={null}>
+        <Table />
+      </React.Suspense>,
+    );
+    await act(async () => React.startTransition(() => show(dropping)));
+    act(() => latest?.onColumnFiltersChange([{ id: "firstName", value: "ada" }]));
+    expect(search()).toBe("?status=archived&firstName=ada");
   });
 });
