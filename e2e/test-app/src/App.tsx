@@ -5,11 +5,22 @@ import {
   filterFn_arrIncludes,
   filterFn_equals,
   filterFn_includesString,
+  filterFn_inNumberRange,
   flexRender,
   tableFeatures,
   useTable,
 } from "@tanstack/react-table";
-import { booleanFilter, type Codec, customFilter, multiSelectFilter, selectFilter, textFilter } from "@upsrt/filters";
+import {
+  booleanFilter,
+  type Codec,
+  customFilter,
+  multiSelectFilter,
+  type NumericRange,
+  numericFilter,
+  numericRangeFilter,
+  selectFilter,
+  textFilter,
+} from "@upsrt/filters";
 import { useTableState } from "@upsrt/react-table";
 import { useEffect, useState } from "react";
 import { fetchPersons, type Person, type PersonsResponse } from "./api";
@@ -23,6 +34,7 @@ const features = tableFeatures({
     arrIncludes: filterFn_arrIncludes,
     equals: filterFn_equals,
     includesString: filterFn_includesString,
+    inNumberRange: filterFn_inNumberRange,
   },
 });
 
@@ -41,6 +53,8 @@ const letterRangeCodec: Codec<LetterRange> = {
   },
 };
 
+const SALARY_BOUNDS = { min: 0, max: 200000 } as const;
+
 // Filters are saved in the URL by default; email overrides that with local storage.
 const filters = [
   textFilter({ id: "firstName" }),
@@ -49,6 +63,8 @@ const filters = [
   multiSelectFilter({ id: "teams", options: () => teams }),
   booleanFilter({ id: "active" }),
   customFilter({ id: "lastName", codec: letterRangeCodec }),
+  numericFilter({ id: "age", min: 0, max: 120 }),
+  numericRangeFilter({ id: "salary", ...SALARY_BOUNDS }),
 ];
 
 const ch = createColumnHelper<typeof features, Person>();
@@ -117,6 +133,15 @@ export function App() {
   const lastName = table.getColumn("lastName");
   const activeValue = active?.getFilterValue() as boolean | undefined;
   const lastNameValue = lastName?.getFilterValue() as LetterRange | undefined;
+  const age = table.getColumn("age");
+  const salary = table.getColumn("salary");
+  const salaryRange = salary?.getFilterValue() as NumericRange | undefined;
+  // Sets one end of the salary range; the other end defaults to its bound.
+  const setSalaryEnd = (end: 0 | 1, value: number) => {
+    const next: [number, number] = [...(salaryRange ?? [SALARY_BOUNDS.min, SALARY_BOUNDS.max])];
+    next[end] = value;
+    salary?.setFilterValue(next);
+  };
 
   return (
     <main>
@@ -199,6 +224,33 @@ export function App() {
             <option value="A-M">A to M</option>
             <option value="N-Z">N to Z</option>
           </select>
+        </label>
+        <label>
+          Age
+          <input
+            data-testid="age-filter"
+            type="number"
+            value={(age?.getFilterValue() as number | undefined) ?? ""}
+            onChange={(event) => age?.setFilterValue(event.target.valueAsNumber)}
+          />
+        </label>
+        <label>
+          Salary from
+          <input
+            data-testid="salary-min-filter"
+            type="number"
+            value={salaryRange?.[0] ?? ""}
+            onChange={(event) => setSalaryEnd(0, event.target.valueAsNumber)}
+          />
+        </label>
+        <label>
+          Salary to
+          <input
+            data-testid="salary-max-filter"
+            type="number"
+            value={salaryRange?.[1] ?? ""}
+            onChange={(event) => setSalaryEnd(1, event.target.valueAsNumber)}
+          />
         </label>
       </section>
 

@@ -8,3 +8,9 @@ export type { Resolver } from "./resolver.ts";
 export { type MultiSelectFilterOptions, multiSelectFilter } from "./factories/multiSelectFilter.ts";
 export { type BooleanFilterOptions, booleanFilter } from "./factories/booleanFilter.ts";
 export { type CustomFilterOptions, customFilter } from "./factories/customFilter.ts";
+export { type NumericFilterOptions, numericFilter } from "./factories/numericFilter.ts";
+export {
+  type NumericRange,
+  type NumericRangeFilterOptions,
+  numericRangeFilter,
+} from "./factories/numericRangeFilter.ts";
