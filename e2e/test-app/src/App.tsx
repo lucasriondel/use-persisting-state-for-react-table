@@ -25,8 +25,10 @@ const statuses = ["active", "inactive"] as const;
 const teams = ["finance", "sales", "hr", "dev"] as const;
 
 // One Filter per filterable column; each is linked to the column with its id.
+// Filters are saved in the URL by default; lastName overrides that with local storage.
 const filters = [
   textFilter({ id: "firstName" }),
+  textFilter({ id: "lastName", storage: "localStorage" }),
   selectFilter({ id: "status", options: statuses }),
   multiSelectFilter({ id: "teams", options: () => teams }),
 ];
@@ -70,7 +72,7 @@ const usePersons = (columnFilters: ColumnFiltersState) => {
 };
 
 export function App() {
-  const tableState = useTableState({ filters, urlNamespace: "test-table" });
+  const tableState = useTableState({ filters, urlNamespace: "test-table", localStorageKey: "e2e-test-table" });
   const { response, loading } = usePersons(tableState.state.columnFilters);
 
   const table = useTable({
@@ -83,6 +85,7 @@ export function App() {
   });
 
   const firstName = table.getColumn("firstName");
+  const lastName = table.getColumn("lastName");
   const status = table.getColumn("status");
   const pickedTeams = (table.getColumn("teams")?.getFilterValue() as ReadonlyArray<string> | undefined) ?? [];
   const toggleTeam = (team: string, picked: boolean) =>
@@ -131,6 +134,15 @@ export function App() {
             </label>
           ))}
         </fieldset>
+        <label>
+          Last name
+          <input
+            data-testid="last-name-filter"
+            type="text"
+            value={(lastName?.getFilterValue() as string | undefined) ?? ""}
+            onChange={(event) => lastName?.setFilterValue(event.target.value)}
+          />
+        </label>
       </section>
 
       <p data-testid="current-state">Column Filters: {tableState.state.columnFilters.length}</p>
