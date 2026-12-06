@@ -4,3 +4,8 @@ export type { Codec } from "@upsrt/persistence";
 export type { AnyFilter, Filter, FilterOptions, FilterValue } from "./filter.ts";
 export { type TextFilterOptions, textFilter } from "./factories/textFilter.ts";
 export { type NumericFilterOptions, numericFilter } from "./factories/numericFilter.ts";
+export {
+  type NumericRange,
+  type NumericRangeFilterOptions,
+  numericRangeFilter,
+} from "./factories/numericRangeFilter.ts";
