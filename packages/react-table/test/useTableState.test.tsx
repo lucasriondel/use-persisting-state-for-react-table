@@ -1,6 +1,6 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "@effect/vitest";
-import { textFilter } from "@upsrt/filters";
+import { booleanFilter, textFilter } from "@upsrt/filters";
 import { useTableState } from "@upsrt/react-table";
 
 const visit = (search: string) => window.history.replaceState(null, "", `/${search}`);
@@ -120,5 +120,29 @@ describe("useTableState with a textFilter", () => {
       { id: "age", value: 36 },
     ]);
     expect(search()).toBe("?firstName=ada");
+  });
+});
+
+describe("useTableState with a booleanFilter", () => {
+  it("saves false as a value and restores it as a boolean", () => {
+    const filters = [booleanFilter({ id: "active" })];
+    const first = renderHook(() => useTableState({ filters }));
+    act(() => first.result.current.onColumnFiltersChange([{ id: "active", value: false }]));
+    expect(search()).toBe("?active=false");
+    first.unmount();
+    const { result } = renderHook(() => useTableState({ filters }));
+    expect(result.current.state.columnFilters).toEqual([{ id: "active", value: false }]);
+  });
+
+  it("restores true from the URL", () => {
+    visit("?active=true");
+    const { result } = renderHook(() => useTableState({ filters: [booleanFilter({ id: "active" })] }));
+    expect(result.current.state.columnFilters).toEqual([{ id: "active", value: true }]);
+  });
+
+  it("ignores a saved value that is not a boolean", () => {
+    visit("?active=yes");
+    const { result } = renderHook(() => useTableState({ filters: [booleanFilter({ id: "active" })] }));
+    expect(result.current.state.columnFilters).toEqual([]);
   });
 });
