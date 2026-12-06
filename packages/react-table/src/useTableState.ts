@@ -190,10 +190,13 @@ export function useTableState<const Filters extends ReadonlyArray<AnyFilter> = [
     [filters, values, unmanaged],
   );
 
-  // The latest column filters, also updated by each change so that several
-  // changes before the next render build on each other.
+  // The latest committed column filters, also updated by each change so that
+  // several changes before the next render build on each other. Set once the
+  // render commits, so a render React discards leaves it alone.
   const current = React.useRef(columnFilters);
-  current.current = columnFilters;
+  React.useLayoutEffect(() => {
+    current.current = columnFilters;
+  }, [columnFilters]);
 
   const onColumnFiltersChange = React.useCallback<OnChangeFn<ColumnFiltersState>>(
     (updater) => {

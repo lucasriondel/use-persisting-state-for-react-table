@@ -97,32 +97,52 @@ describe("useTableState in a render React discards", () => {
   const search = () => decodeURIComponent(window.location.search);
   const never = new Promise<never>(() => {});
 
-  it("does not act on what a discarded render read from storage", async () => {
-    visit("?status=archived");
-    // Loading: its saved value stays in the URL, unapplied.
-    const loading = [textFilter({ id: "firstName" }), selectFilter({ id: "status", options: () => never })];
-    // Would drop the saved value, but its render never commits.
-    const dropping = [textFilter({ id: "firstName" }), selectFilter({ id: "status", column: "state", options: ["active"] })];
+  /**
+   * Renders the hook with `committed` Filters, then renders it with
+   * `discarded` ones in a transition that suspends forever, so React discards
+   * that render. Returns the committed render's table state.
+   */
+  const renderDiscarding = async (committed: ReadonlyArray<AnyFilter>, discarded: ReadonlyArray<AnyFilter>) => {
     let latest: ReturnType<typeof useTableState> | undefined;
-    let show: (filters: typeof dropping) => void = () => {};
+    let show: (filters: ReadonlyArray<AnyFilter>) => void = () => {};
     const Suspend = ({ when }: { when: boolean }) => (when ? React.use(never) : null);
     const Table = () => {
-      const [filters, setFilters] = React.useState<ReadonlyArray<AnyFilter>>(loading);
+      const [filters, setFilters] = React.useState(committed);
       show = setFilters;
       const tableState = useTableState({ filters });
       // The committed render's state only.
       React.useEffect(() => {
         latest = tableState;
       });
-      return <Suspend when={filters === dropping} />;
+      return <Suspend when={filters === discarded} />;
     };
     render(
       <React.Suspense fallback={null}>
         <Table />
       </React.Suspense>,
     );
-    await act(async () => React.startTransition(() => show(dropping)));
-    act(() => latest?.onColumnFiltersChange([{ id: "firstName", value: "ada" }]));
+    await act(async () => React.startTransition(() => show(discarded)));
+    return () => latest as ReturnType<typeof useTableState>;
+  };
+
+  // Loading: its saved value stays in the URL, unapplied.
+  const loading = [textFilter({ id: "firstName" }), selectFilter({ id: "status", options: () => never })];
+
+  it("does not act on what a discarded render read from storage", async () => {
+    visit("?status=archived");
+    // Would drop the saved value.
+    const dropping = [textFilter({ id: "firstName" }), selectFilter({ id: "status", column: "state", options: ["active"] })];
+    const latest = await renderDiscarding(loading, dropping);
+    act(() => latest().onColumnFiltersChange([{ id: "firstName", value: "ada" }]));
     expect(search()).toBe("?status=archived&firstName=ada");
+  });
+
+  it("builds a change on the committed column filters, not on a discarded render's", async () => {
+    visit("?status=archived");
+    // Would show the saved value in the "state" column.
+    const showing = [textFilter({ id: "firstName" }), selectFilter({ id: "status", column: "state", options: ["archived"] })];
+    const latest = await renderDiscarding(loading, showing);
+    act(() => latest().onColumnFiltersChange((previous) => [...previous, { id: "firstName", value: "ada" }]));
+    expect(latest().state.columnFilters).toEqual([{ id: "firstName", value: "ada" }]);
   });
 });
