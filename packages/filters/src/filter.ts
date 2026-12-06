@@ -1,6 +1,9 @@
 import type { Codec } from "@upsrt/persistence";
 import { Option, Schema } from "effect";
 
+/** Where a Filter's value is saved: the URL's search params, or local storage. */
+export type StorageTarget = "url" | "localStorage";
+
 /**
  * One declared Filter: what a Filter factory returns. Plain data, table- and
  * React-agnostic; the adapter reads it to drive the table and Persistence.
@@ -14,6 +17,8 @@ export interface Filter<Id extends string = string, V = unknown> {
   readonly columnId: string;
   /** Turns the value into the string saved in storage, and back. */
   readonly codec: Codec<V>;
+  /** Where the value is saved. `undefined` follows the filter list's default. */
+  readonly storage: StorageTarget | undefined;
   /**
    * Checks a value coming from the table or from storage: returns it as the
    * Filter's value, or `undefined` when it is empty or not valid.
@@ -36,6 +41,8 @@ export interface FilterOptions<Id extends string, V> {
   readonly column?: string;
   /** Replaces the factory's built-in codec. */
   readonly codec?: Codec<V>;
+  /** Where the value is saved, overriding the filter list's default. */
+  readonly storage?: StorageTarget;
 }
 
 /** What a factory knows about its Filter type. */
@@ -56,5 +63,6 @@ export const defineFilter = <Id extends string, V>(
   id: options.id,
   columnId: options.column ?? options.id,
   codec: options.codec ?? definition.codec,
+  storage: options.storage,
   parse: (value) => Option.getOrUndefined(Schema.decodeUnknownOption(definition.schema)(value)),
 });
