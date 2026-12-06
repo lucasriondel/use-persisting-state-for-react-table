@@ -2,26 +2,34 @@ import {
   type ColumnFiltersState,
   columnFilteringFeature,
   createColumnHelper,
+  filterFn_arrIncludes,
   filterFn_includesString,
   flexRender,
   tableFeatures,
   useTable,
 } from "@tanstack/react-table";
-import { textFilter } from "@upsrt/filters";
+import { multiSelectFilter, selectFilter, textFilter } from "@upsrt/filters";
 import { useTableState } from "@upsrt/react-table";
 import { useEffect, useState } from "react";
 import { fetchPersons, type Person, type PersonsResponse } from "./api";
 
 // Registered once at module level: only these features get state and APIs.
 // Filtering is manual (the mock server filters), but TanStack still resolves
-// the "auto" filterFn of a text column, so it must be registered.
+// the "auto" filterFn of text and list columns, so they must be registered.
 const features = tableFeatures({
   columnFilteringFeature,
-  filterFns: { includesString: filterFn_includesString },
+  filterFns: { includesString: filterFn_includesString, arrIncludes: filterFn_arrIncludes },
 });
 
+const statuses = ["active", "inactive"] as const;
+const teams = ["finance", "sales", "hr", "dev"] as const;
+
 // One Filter per filterable column; each is linked to the column with its id.
-const filters = [textFilter({ id: "firstName" })];
+const filters = [
+  textFilter({ id: "firstName" }),
+  selectFilter({ id: "status", options: statuses }),
+  multiSelectFilter({ id: "teams", options: () => teams }),
+];
 
 const ch = createColumnHelper<typeof features, Person>();
 
@@ -75,6 +83,10 @@ export function App() {
   });
 
   const firstName = table.getColumn("firstName");
+  const status = table.getColumn("status");
+  const pickedTeams = (table.getColumn("teams")?.getFilterValue() as ReadonlyArray<string> | undefined) ?? [];
+  const toggleTeam = (team: string, picked: boolean) =>
+    table.getColumn("teams")?.setFilterValue(picked ? [...pickedTeams, team] : pickedTeams.filter((t) => t !== team));
 
   return (
     <main>
@@ -90,6 +102,35 @@ export function App() {
             onChange={(event) => firstName?.setFilterValue(event.target.value)}
           />
         </label>
+        <label>
+          Status
+          <select
+            data-testid="status-filter"
+            value={(status?.getFilterValue() as string | undefined) ?? ""}
+            onChange={(event) => status?.setFilterValue(event.target.value)}
+          >
+            <option value="">All</option>
+            {statuses.map((value) => (
+              <option key={value} value={value}>
+                {value}
+              </option>
+            ))}
+          </select>
+        </label>
+        <fieldset data-testid="teams-filter">
+          <legend>Teams</legend>
+          {teams.map((team) => (
+            <label key={team}>
+              <input
+                data-testid={`teams-${team}`}
+                type="checkbox"
+                checked={pickedTeams.includes(team)}
+                onChange={(event) => toggleTeam(team, event.target.checked)}
+              />
+              {team}
+            </label>
+          ))}
+        </fieldset>
       </section>
 
       <p data-testid="current-state">Column Filters: {tableState.state.columnFilters.length}</p>
