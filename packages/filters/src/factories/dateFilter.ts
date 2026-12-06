@@ -1,5 +1,7 @@
-import { defineFilter, type Filter, type FilterOptions } from "../filter.ts";
-import { type DayBounds, dayCodec, daySchema } from "./calendarDay.ts";
+import { defineFilter } from "../defineFilter.ts";
+import type { Filter, FilterOptions } from "../filter.ts";
+import type { DayBounds } from "./bounds.ts";
+import { dayCodec, daySchema, daySettings } from "./calendarDay.ts";
 
 export interface DateFilterOptions<Id extends string> extends FilterOptions<Id, Date>, DayBounds {}
 
@@ -9,4 +11,4 @@ export interface DateFilterOptions<Id extends string> extends FilterOptions<Id, 
  * saves the day as "YYYY-MM-DD", so it reads back as the same day in any time zone.
  */
 export const dateFilter = <const Id extends string>(options: DateFilterOptions<Id>): Filter<Id, Date> =>
-  defineFilter({ kind: "date", codec: dayCodec, schema: daySchema(options) }, options);
+  defineFilter({ kind: "date", codec: dayCodec, schema: daySchema(options), settings: daySettings(options) }, options);

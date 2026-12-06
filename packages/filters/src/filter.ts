@@ -1,9 +1,20 @@
 import type { Codec } from "@upsrt/persistence";
-import { Option, Schema } from "effect";
-import type { FilterStatus, Options } from "./resolver.ts";
+import type { FilterStatus } from "./resolver.ts";
 
 /** Where a Filter's value is saved: the URL's search params, or local storage. */
 export type StorageTarget = "url" | "localStorage";
+
+/** Which factory declared a Filter: one kind per Filter factory. */
+export type FilterKind =
+  | "text"
+  | "select"
+  | "multiSelect"
+  | "numeric"
+  | "numericRange"
+  | "date"
+  | "dateRange"
+  | "boolean"
+  | "custom";
 
 /**
  * One declared Filter: what a Filter factory returns. Plain data, table- and
@@ -11,7 +22,7 @@ export type StorageTarget = "url" | "localStorage";
  */
 export interface Filter<Id extends string = string, V = unknown> {
   /** Which factory declared it, e.g. `"text"`. */
-  readonly kind: string;
+  readonly kind: FilterKind;
   /** Names the Filter, and the key its value is saved under. */
   readonly id: Id;
   /** The table column this Filter drives. Defaults to `id`. */
@@ -34,6 +45,13 @@ export interface Filter<Id extends string = string, V = unknown> {
   readonly settled: () => Promise<void>;
   /** Whether saved values are shown before the options load, unchecked. */
   readonly showSavedWhileLoading: boolean;
+  /**
+   * Sums up how the Filter was declared: its id, column, storage, codec and
+   * factory settings (bounds, options). Two Filters with the same signature
+   * behave the same, so the adapter keeps the first one. Functions (codecs,
+   * Resolvers) are compared by their source code.
+   */
+  readonly signature: string;
 }
 
 /** Any Filter, whatever its id and value type: the element type of a filter list. */
@@ -54,31 +72,3 @@ export interface FilterOptions<Id extends string, V> {
   /** Where the value is saved, overriding the filter list's default. */
   readonly storage?: StorageTarget;
 }
-
-/** What a factory knows about its Filter type. */
-export interface FilterDefinition<V> {
-  readonly kind: string;
-  /** The codec used when the user does not pass one. */
-  readonly codec: Codec<V>;
-  /** Accepts the non-empty values of this Filter type. Internal: never in the public API. */
-  readonly schema: Schema.Decoder<V>;
-  /** The options `schema` checks against, when the Filter has a Resolver. */
-  readonly options?: Options<unknown>;
-  readonly showSavedWhileLoading?: boolean;
-}
-
-/** Builds a Filter from its type's definition and the user's options. */
-export const defineFilter = <Id extends string, V>(
-  definition: FilterDefinition<V>,
-  options: FilterOptions<Id, V>,
-): Filter<Id, V> => ({
-  kind: definition.kind,
-  id: options.id,
-  columnId: options.column ?? options.id,
-  codec: options.codec ?? definition.codec,
-  storage: options.storage,
-  parse: (value) => Option.getOrUndefined(Schema.decodeUnknownOption(definition.schema)(value)),
-  status: definition.options?.status ?? (() => "ready"),
-  settled: definition.options?.settled ?? (() => Promise.resolve()),
-  showSavedWhileLoading: definition.showSavedWhileLoading ?? false,
-});

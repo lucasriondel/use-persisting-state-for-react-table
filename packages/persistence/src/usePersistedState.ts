@@ -1,8 +1,30 @@
 import { Option } from "effect";
 import * as React from "react";
-import { type Codecs, codecFor, decode } from "./codec.ts";
+import type { Codec, Codecs } from "./codec.ts";
 import type { EntryStore } from "./store.ts";
 import type { Defaults, PersistedStateActions } from "./types.ts";
+
+// Kept here, not in codec.ts: codec.ts holds public types only, so the
+// published type declarations never import Effect (ADR 0001).
+const json: Codec<unknown> = {
+  encode: (value) => JSON.stringify(value),
+  decode: (raw) => JSON.parse(raw),
+};
+
+const codecFor = <T>(codecs: Codecs<T>, key: string): Codec<unknown> =>
+  (codecs as Record<string, Codec<unknown> | undefined>)[key] ?? json;
+
+/** Decodes a raw saved string, or none when the codec rejects it. */
+const decode = (codec: Codec<unknown>, raw: string): Option.Option<unknown> => {
+  try {
+    return Option.some(codec.decode(raw));
+  } catch {
+    return Option.none();
+  }
+};
+
+/** The codecs of a hook given none: one object, so the state stays stable across renders. */
+export const noCodecs: Codecs<{}> = {};
 
 type Config<T> = { readonly defaults: Defaults<T> | undefined; readonly codecs: Codecs<T> };
 
@@ -36,7 +58,11 @@ export const usePersistedState = <T extends Record<string, unknown>, Snapshot>(
   configRef.current = config;
 
   const snapshot = React.useSyncExternalStore(store.subscribe, store.getSnapshot, store.getServerSnapshot);
-  const state = React.useMemo(() => toState(store.read(snapshot), configRef.current), [store, snapshot]);
+  const { defaults, codecs } = config;
+  // Read again when the codecs or defaults change, not only the storage:
+  // pass stable ones (declared outside the component, or memoized) to keep
+  // the state stable across renders.
+  const state = React.useMemo(() => toState(store.read(snapshot), { defaults, codecs }), [store, snapshot, defaults, codecs]);
 
   const actions = React.useMemo((): PersistedStateActions<T> => {
     const current = () => toState(store.read(store.getSnapshot()), configRef.current);

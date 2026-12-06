@@ -1,8 +1,9 @@
 import type { Codec } from "@upsrt/persistence";
 import { Schema, SchemaGetter } from "effect";
-import { defineFilter, type Filter, type FilterOptions } from "../filter.ts";
-import { type Options, optionsOf, type Resolver, type ResolverOptions } from "../resolver.ts";
-import { isOption, optionCodec, type SelectValue } from "./selectFilter.ts";
+import { defineFilter } from "../defineFilter.ts";
+import type { Filter, FilterOptions } from "../filter.ts";
+import { optionsOf, type ResolvedOptions, type Resolver, type ResolverOptions } from "../resolver.ts";
+import { isOption, optionCodec, type SelectValue } from "./selectOption.ts";
 
 export interface MultiSelectFilterOptions<Id extends string, V extends SelectValue>
   extends FilterOptions<Id, ReadonlyArray<V>>,
@@ -15,7 +16,7 @@ export interface MultiSelectFilterOptions<Id extends string, V extends SelectVal
  * Saves the list as a JSON list of each option's string form, and restores
  * each string as the option with that string form.
  */
-const listCodec = <V extends SelectValue>(options: Options<V>): Codec<ReadonlyArray<V>> => {
+const listCodec = <V extends SelectValue>(options: ResolvedOptions<V>): Codec<ReadonlyArray<V>> => {
   const option = optionCodec(options);
   return {
     encode: (values) => JSON.stringify(values.map(option.encode)),
@@ -46,7 +47,7 @@ export const multiSelectFilter = <const Id extends string, const V extends Selec
       codec: listCodec(resolved),
       schema,
       options: resolved,
-      showSavedWhileLoading: options.showSavedWhileLoading ?? false,
+      settings: { options: options.options },
     },
     options,
   );

@@ -26,7 +26,7 @@ npm install use-persisting-state-for-react-table @tanstack/react-table react
 | Package                 | Range    | Kind                                    |
 | ----------------------- | -------- | --------------------------------------- |
 | `react`                 | `>=18`   | peer dependency                         |
-| `@tanstack/react-table` | `^9.3.1` | peer dependency                         |
+| `@tanstack/react-table` | `^9`     | peer dependency                         |
 | `effect`                | `^4`     | dependency, installed for you (internal) |
 
 Everything is exported from the package root.
@@ -110,7 +110,12 @@ Each change is checked by its Filter: an empty or invalid value (an empty
 string, a select value not among the options, a number out of bounds) removes
 the Filter's value from storage. Column filters of columns without a Filter are
 kept in memory only. A list of Filters declared inline in the component is
-fine: the hook keeps it stable while ids and columns do not change.
+fine: the hook keeps each Filter from one render to the next while its
+declaration (id, column, storage, codec, bounds, options) is the same, and
+follows a change to it. Functions (codecs, Resolvers) are compared by their
+source code: swapping one for another is followed, but an inline function that
+reads other variables over time is not. Declare such a Filter outside the
+component, or give it a different `id` when its function changes.
 
 ## Filter factories
 
@@ -157,6 +162,8 @@ export const teams = multiSelectFilter({ id: "teams", options: ["design", "sales
 export const age = numericFilter({ id: "age", min: 0, max: 120, step: 1 });
 
 // A [from, to] tuple, both ends included and put in order. Saved as "?salary=50000,80000".
+// A reversed range is swapped, not dropped: from the table or from storage
+// ("?salary=80000,50000"), it becomes [50000, 80000] and storage is rewritten in order.
 export const salary = numericRangeFilter({ id: "salary", min: 0, max: 200_000 });
 
 // A calendar day: a Date at local midnight, within min/max (time of day ignored).
@@ -347,10 +354,27 @@ export function usePageState() {
 }
 ```
 
-A key set to `undefined` or to its default is removed from storage. Actions:
-`setState`, `set`, `patch`, `remove`, `clear`. `useUrlState` also takes
-`codecs` and `history: "replace" | "push"`; `useLocalStorageState` takes
-`codecs`.
+`useUrlState(defaults?, options?)` keeps one search param per key:
+
+| Option      | Default     | Meaning                                                         |
+| ----------- | ----------- | --------------------------------------------------------------- |
+| `codecs`    | none        | A codec per key; keys without one are saved as JSON.            |
+| `namespace` | none        | Prefix for the search params, then named `${namespace}.${key}`. |
+| `history`   | `"replace"` | Whether a write replaces the history entry or pushes a new one. |
+
+`useLocalStorageState(defaults, options)` keeps the whole object under one
+local storage key, as JSON:
+
+| Option   | Default    | Meaning                                              |
+| -------- | ---------- | ---------------------------------------------------- |
+| `key`    | (required) | The local storage key.                               |
+| `codecs` | none       | A codec per key; keys without one are saved as JSON. |
+
+Both return `[state, actions]`. A key set to `undefined` or to its default is
+removed from storage. Actions: `setState`, `set`, `patch`, `remove`, `clear`.
+A saved value its codec cannot decode is ignored. The state is read again when
+storage, `codecs` or `defaults` change: declare them outside the component (or
+memoize them) to keep the state stable across renders.
 
 ## Development
 

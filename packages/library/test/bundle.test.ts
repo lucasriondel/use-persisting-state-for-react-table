@@ -23,6 +23,14 @@ describe("published package", () => {
     expect(await read("index.d.ts")).not.toContain("@upsrt/");
   });
 
+  it("keeps Effect out of the type declarations, which import nothing but TanStack Table and React", async () => {
+    const imports = [...(await read("index.d.ts")).matchAll(/^import\b.*?(?:from\s+)?"([^"]+)";?$/gm)].map(
+      ([, source]) => source,
+    );
+    expect(imports.filter((source) => source !== "@tanstack/react-table" && source !== "react")).toEqual([]);
+    expect(await read("index.d.ts")).not.toMatch(/["']effect["']/);
+  });
+
   it("can be imported from its root entry", async () => {
     await expect(import(`${outDir}/index.js`)).resolves.toBeDefined();
   });
@@ -34,7 +42,7 @@ describe("published package", () => {
     expect(Object.keys(manifest.dependencies)).toEqual(["effect"]);
     expect(manifest.dependencies.effect).toMatch(/^\^4\./);
     expect(manifest.peerDependencies).toEqual({
-      "@tanstack/react-table": expect.stringMatching(/^\^9\./),
+      "@tanstack/react-table": "^9",
       react: ">=18",
     });
   });

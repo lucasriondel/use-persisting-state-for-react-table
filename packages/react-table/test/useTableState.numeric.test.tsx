@@ -67,10 +67,11 @@ describe("useTableState with a numericRangeFilter", () => {
     expect(result.current.state.columnFilters).toEqual([{ id: "salary", value: [50000, 80000] }]);
   });
 
-  it("puts a reversed range from a shared URL back in order", () => {
+  it("puts a reversed range from a shared URL back in order, in the URL too", () => {
     visit("?salary=80000,50000");
     const { result } = renderHook(() => useTableState({ filters }));
     expect(result.current.state.columnFilters).toEqual([{ id: "salary", value: [50000, 80000] }]);
+    expect(search()).toBe("?salary=50000,80000");
   });
 
   it("ignores a saved range with an end outside min and max", () => {

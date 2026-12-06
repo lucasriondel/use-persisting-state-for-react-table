@@ -1,6 +1,7 @@
 import type { Codec } from "@upsrt/persistence";
 import { Schema } from "effect";
-import { defineFilter, type Filter, type FilterOptions } from "../filter.ts";
+import { defineFilter } from "../defineFilter.ts";
+import type { Filter, FilterOptions } from "../filter.ts";
 
 export interface CustomFilterOptions<Id extends string, V> extends FilterOptions<Id, V> {
   /** Saves the value and restores it. Required: a custom Filter has no built-in codec. */

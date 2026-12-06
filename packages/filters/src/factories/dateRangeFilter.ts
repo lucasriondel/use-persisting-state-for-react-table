@@ -1,7 +1,9 @@
 import type { Codec } from "@upsrt/persistence";
 import { Schema, SchemaGetter } from "effect";
-import { defineFilter, type Filter, type FilterOptions } from "../filter.ts";
-import { type DayBounds, dayCount, formatDay, parseDay, startOfDay, withinBounds } from "./calendarDay.ts";
+import { defineFilter } from "../defineFilter.ts";
+import type { Filter, FilterOptions } from "../filter.ts";
+import type { DayBounds } from "./bounds.ts";
+import { dayCount, daySettings, formatDay, parseDay, startOfDay, withinBounds } from "./calendarDay.ts";
 
 /**
  * A range of calendar days, both ends included. A missing end is open. Same
@@ -68,4 +70,12 @@ const dateRangeSchema = (options: DateRangeFilterOptions<string>) => {
 export const dateRangeFilter = <const Id extends string>(
   options: DateRangeFilterOptions<Id>,
 ): Filter<Id, DateRange> =>
-  defineFilter({ kind: "dateRange", codec: dateRangeCodec, schema: dateRangeSchema(options) }, options);
+  defineFilter(
+    {
+      kind: "dateRange",
+      codec: dateRangeCodec,
+      schema: dateRangeSchema(options),
+      settings: { ...daySettings(options), minDays: options.minDays, maxDays: options.maxDays },
+    },
+    options,
+  );

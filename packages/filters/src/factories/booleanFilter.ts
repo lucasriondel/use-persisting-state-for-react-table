@@ -1,6 +1,7 @@
 import type { Codec } from "@upsrt/persistence";
 import { Schema } from "effect";
-import { defineFilter, type Filter, type FilterOptions } from "../filter.ts";
+import { defineFilter } from "../defineFilter.ts";
+import type { Filter, FilterOptions } from "../filter.ts";
 
 export interface BooleanFilterOptions<Id extends string> extends FilterOptions<Id, boolean> {}
 

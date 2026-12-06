@@ -1,7 +1,7 @@
 import * as React from "react";
 import type { Codecs } from "../codec.ts";
 import type { Defaults, PersistedStateActions } from "../types.ts";
-import { usePersistedState } from "../usePersistedState.ts";
+import { noCodecs, usePersistedState } from "../usePersistedState.ts";
 import { type HistoryMode, urlStore } from "./urlStore.ts";
 
 export type UrlStateOptions<T> = {
@@ -21,7 +21,7 @@ export function useUrlState<T extends Record<string, unknown>>(
   defaults?: Defaults<T>,
   options: UrlStateOptions<T> = {},
 ): [T, PersistedStateActions<T>] {
-  const { codecs = {}, namespace, history = "replace" } = options;
+  const { codecs = noCodecs, namespace, history = "replace" } = options;
   const store = React.useMemo(() => urlStore(namespace, history), [namespace, history]);
   return usePersistedState<T, string>(store, { defaults, codecs });
 }
