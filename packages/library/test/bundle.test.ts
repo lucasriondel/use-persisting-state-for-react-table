@@ -1,4 +1,6 @@
+import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
+import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "@effect/vitest";
 import { build } from "tsdown";
@@ -36,4 +38,17 @@ describe("published package", () => {
       react: ">=18",
     });
   });
+
+  it("packs only the bundle, the manifest, the README and the license", async () => {
+    const { stdout } = await promisify(execFile)("npm", ["pack", "--dry-run", "--json"], { cwd: packageDir });
+    const [packed] = JSON.parse(stdout) as Array<{ files: Array<{ path: string }> }>;
+    const files = packed?.files.map((file) => file.path) ?? [];
+    expect(files).toEqual(expect.arrayContaining(["LICENSE", "README.md", "package.json"]));
+    expect(files.filter((file) => !["LICENSE", "README.md", "package.json"].includes(file))).toEqual(
+      files.filter((file) => file.startsWith("dist/")),
+    );
+    expect(await readFile(`${packageDir}/README.md`, "utf8")).toBe(
+      await readFile(`${packageDir}/../../README.md`, "utf8"),
+    );
+  }, 60_000);
 });

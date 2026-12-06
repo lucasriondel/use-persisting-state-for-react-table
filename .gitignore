@@ -93,3 +93,6 @@ dist-e2e/
 
 # README snippets type-checked by packages/library/test/readme.test.ts
 .readme-check/
+# Copied into the published package by its prepack script
+packages/library/README.md
+packages/library/LICENSE
