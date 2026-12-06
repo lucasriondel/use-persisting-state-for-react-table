@@ -1,4 +1,4 @@
-import { Effect, Option } from "effect";
+import { Option } from "effect";
 
 /**
  * Turns one saved value into the string stored in the URL or in local storage,
@@ -21,5 +21,10 @@ export const codecFor = <T>(codecs: Codecs<T>, key: string): Codec<unknown> =>
   (codecs as Record<string, Codec<unknown> | undefined>)[key] ?? json;
 
 /** Decodes a raw saved string, or none when the codec rejects it. */
-export const decode = (codec: Codec<unknown>, raw: string): Option.Option<unknown> =>
-  Effect.runSync(Effect.option(Effect.try(() => codec.decode(raw))));
+export const decode = (codec: Codec<unknown>, raw: string): Option.Option<unknown> => {
+  try {
+    return Option.some(codec.decode(raw));
+  } catch {
+    return Option.none();
+  }
+};
