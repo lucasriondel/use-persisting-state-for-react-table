@@ -55,6 +55,9 @@
       "dependencies": {
         "effect": "^4.1.7",
       },
+      "peerDependencies": {
+        "react": ">=18",
+      },
     },
     "packages/react-table": {
       "name": "@upsrt/react-table",
