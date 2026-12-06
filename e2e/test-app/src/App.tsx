@@ -3,25 +3,41 @@ import {
   columnFilteringFeature,
   createColumnHelper,
   filterFn_includesString,
+  filterFn_weakEquals,
   flexRender,
   tableFeatures,
   useTable,
 } from "@tanstack/react-table";
-import { textFilter } from "@upsrt/filters";
+import { type DateRange, dateFilter, dateRangeFilter, textFilter } from "@upsrt/filters";
 import { useTableState } from "@upsrt/react-table";
 import { useEffect, useState } from "react";
 import { fetchPersons, type Person, type PersonsResponse } from "./api";
 
 // Registered once at module level: only these features get state and APIs.
 // Filtering is manual (the mock server filters), but TanStack still resolves
-// the "auto" filterFn of a text column, so it must be registered.
+// the "auto" filterFn of each column (includesString for text, weakEquals for
+// date values), so they must be registered.
 const features = tableFeatures({
   columnFilteringFeature,
-  filterFns: { includesString: filterFn_includesString },
+  filterFns: { includesString: filterFn_includesString, weakEquals: filterFn_weakEquals },
 });
 
 // One Filter per filterable column; each is linked to the column with its id.
-const filters = [textFilter({ id: "firstName" })];
+const filters = [
+  textFilter({ id: "firstName" }),
+  dateFilter({ id: "birthdate", min: new Date(1940, 0, 1), max: new Date(2010, 11, 31) }),
+  dateRangeFilter({ id: "hiringDate" }),
+];
+
+// A date input's "YYYY-MM-DD" and the local-midnight Date the date Filters hold.
+const toInputValue = (date: Date | undefined) =>
+  date === undefined
+    ? ""
+    : `${String(date.getFullYear()).padStart(4, "0")}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+const fromInputValue = (value: string) => {
+  const [year, month, day] = value.split("-").map(Number);
+  return value === "" ? undefined : new Date(year ?? 0, (month ?? 1) - 1, day);
+};
 
 const ch = createColumnHelper<typeof features, Person>();
 
@@ -75,6 +91,9 @@ export function App() {
   });
 
   const firstName = table.getColumn("firstName");
+  const birthdate = table.getColumn("birthdate");
+  const hiringDate = table.getColumn("hiringDate");
+  const hiringRange = (hiringDate?.getFilterValue() as DateRange | undefined) ?? {};
 
   return (
     <main>
@@ -88,6 +107,33 @@ export function App() {
             type="text"
             value={(firstName?.getFilterValue() as string | undefined) ?? ""}
             onChange={(event) => firstName?.setFilterValue(event.target.value)}
+          />
+        </label>
+        <label>
+          Birth date
+          <input
+            data-testid="birthdate-filter"
+            type="date"
+            value={toInputValue(birthdate?.getFilterValue() as Date | undefined)}
+            onChange={(event) => birthdate?.setFilterValue(fromInputValue(event.target.value))}
+          />
+        </label>
+        <label>
+          Hired from
+          <input
+            data-testid="hiring-date-from-filter"
+            type="date"
+            value={toInputValue(hiringRange.from)}
+            onChange={(event) => hiringDate?.setFilterValue({ ...hiringRange, from: fromInputValue(event.target.value) })}
+          />
+        </label>
+        <label>
+          Hired to
+          <input
+            data-testid="hiring-date-to-filter"
+            type="date"
+            value={toInputValue(hiringRange.to)}
+            onChange={(event) => hiringDate?.setFilterValue({ ...hiringRange, to: fromInputValue(event.target.value) })}
           />
         </label>
       </section>
