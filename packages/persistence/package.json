@@ -12,5 +12,8 @@
   },
   "dependencies": {
     "effect": "^4.1.7"
+  },
+  "peerDependencies": {
+    "react": ">=18"
   }
 }
