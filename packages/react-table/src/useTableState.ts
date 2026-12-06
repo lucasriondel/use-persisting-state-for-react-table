@@ -36,14 +36,23 @@ type Saved = Record<string, unknown>;
 const noFilters: ReadonlyArray<AnyFilter> = [];
 
 /**
- * The Filters, kept stable across renders while their ids and columns do not
- * change, so a list declared inline does not rebuild the state every render.
+ * The Filters, each kept from an earlier render while its signature does not
+ * change, so a list declared inline neither rebuilds the state nor calls an
+ * async Resolver again every render, yet follows a change to its settings.
  */
 const useStableFilters = (filters: ReadonlyArray<AnyFilter>): ReadonlyArray<AnyFilter> => {
-  const signature = JSON.stringify(filters.map((filter) => [filter.kind, filter.id, filter.columnId, filter.storage]));
-  const latest = React.useRef(filters);
-  latest.current = filters;
-  return React.useMemo(() => latest.current, [signature]);
+  const committed = React.useRef(filters);
+  const kept = new Map(committed.current.map((filter) => [filter.id, filter]));
+  const next = filters.map((filter) => {
+    const previous = kept.get(filter.id);
+    return previous?.signature === filter.signature ? previous : filter;
+  });
+  const unchanged = next.length === committed.current.length && next.every((filter, index) => filter === committed.current[index]);
+  const stable = unchanged ? committed.current : next;
+  React.useEffect(() => {
+    committed.current = stable;
+  }, [stable]);
+  return stable;
 };
 
 /** The storage codecs of the given Filters; each adds its Filter's id to `stale` when its saved string is stale. */

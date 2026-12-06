@@ -110,7 +110,12 @@ Each change is checked by its Filter: an empty or invalid value (an empty
 string, a select value not among the options, a number out of bounds) removes
 the Filter's value from storage. Column filters of columns without a Filter are
 kept in memory only. A list of Filters declared inline in the component is
-fine: the hook keeps it stable while ids and columns do not change.
+fine: the hook keeps each Filter from one render to the next while its
+declaration (id, column, storage, codec, bounds, options) is the same, and
+follows a change to it. Functions (codecs, Resolvers) are compared by their
+source code: swapping one for another is followed, but an inline function that
+reads other variables over time is not. Declare such a Filter outside the
+component, or give it a different `id` when its function changes.
 
 ## Filter factories
 

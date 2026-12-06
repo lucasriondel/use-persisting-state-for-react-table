@@ -47,6 +47,7 @@ export const multiSelectFilter = <const Id extends string, const V extends Selec
       schema,
       options: resolved,
       showSavedWhileLoading: options.showSavedWhileLoading ?? false,
+      settings: { options: options.options },
     },
     options,
   );

@@ -28,6 +28,12 @@ public types (ADR 0001). No per-row matching (ADR 0002).
   once not loading, never rejects) and `showSavedWhileLoading` (opt-in factory
   option, off by default). `defineFilter` fills them from the definition's
   optional `options`, so a factory without a Resolver is always `"ready"`.
+- Every `Filter` has a `signature`: plain data summing up its declaration
+  (kind, id, column, storage, codec, and the factory's `settings` such as
+  bounds or the Resolver; functions stand for their source code). The adapter
+  keeps a Filter from one render to the next while its signature is the same.
+  A factory whose options change what `parse` accepts passes them to
+  `defineFilter` as `settings`.
 - `@upsrt/filters/internal`: helpers for the adapter only (`storageCodec`,
   whose `onStale` callback tells the adapter to rewrite or remove a saved
   value the Filter dropped or changed; while the Filter is not ready it

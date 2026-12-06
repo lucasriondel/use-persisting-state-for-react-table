@@ -34,7 +34,14 @@ export const selectFilter = <const Id extends string, const V extends SelectValu
   const codec = optionCodec(resolved) as Codec<V>;
   const schema = Schema.declare((value): value is V => isOption(resolved, value));
   return defineFilter(
-    { kind: "select", codec, schema, options: resolved, showSavedWhileLoading: options.showSavedWhileLoading ?? false },
+    {
+      kind: "select",
+      codec,
+      schema,
+      options: resolved,
+      showSavedWhileLoading: options.showSavedWhileLoading ?? false,
+      settings: { options: options.options },
+    },
     options,
   );
 };

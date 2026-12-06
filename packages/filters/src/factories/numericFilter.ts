@@ -35,9 +35,15 @@ export const boundedNumber = ({ min, max, step }: NumericBounds) =>
     ...(step === undefined ? [] : [Schema.makeFilter((value: number) => isOnStep(value, min ?? 0, step))]),
   );
 
+/** The bounds alone, for a Filter's signature. */
+export const numericSettings = ({ min, max, step }: NumericBounds) => ({ min, max, step });
+
 /**
  * Declares a Filter on a single number. A value outside `min` and `max`, or
  * between two steps, is rejected (never clamped): the Filter is then empty.
  */
 export const numericFilter = <const Id extends string>(options: NumericFilterOptions<Id>): Filter<Id, number> =>
-  defineFilter({ kind: "numeric", codec: numberCodec, schema: boundedNumber(options) }, options);
+  defineFilter(
+    { kind: "numeric", codec: numberCodec, schema: boundedNumber(options), settings: numericSettings(options) },
+    options,
+  );

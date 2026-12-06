@@ -50,6 +50,9 @@ export interface DayBounds {
   readonly max?: Date;
 }
 
+/** The bounds as days, for a Filter's signature: their time of day is ignored. */
+export const daySettings = ({ min, max }: DayBounds) => ({ min: min && formatDay(min), max: max && formatDay(max) });
+
 /** A check that `day` (at local midnight) falls within `bounds`. */
 export const withinBounds = ({ min, max }: DayBounds) => {
   const first = min && startOfDay(min);

@@ -34,6 +34,13 @@ export interface Filter<Id extends string = string, V = unknown> {
   readonly settled: () => Promise<void>;
   /** Whether saved values are shown before the options load, unchecked. */
   readonly showSavedWhileLoading: boolean;
+  /**
+   * Sums up how the Filter was declared: its id, column, storage, codec and
+   * factory settings (bounds, options). Two Filters with the same signature
+   * behave the same, so the adapter keeps the first one. Functions (codecs,
+   * Resolvers) are compared by their source code.
+   */
+  readonly signature: string;
 }
 
 /** Any Filter, whatever its id and value type: the element type of a filter list. */
@@ -65,20 +72,43 @@ export interface FilterDefinition<V> {
   /** The options `schema` checks against, when the Filter has a Resolver. */
   readonly options?: Options<unknown>;
   readonly showSavedWhileLoading?: boolean;
+  /**
+   * What else the factory's options set (bounds, the Resolver), as plain data
+   * for the Filter's `signature`. Functions in it stand for their source code.
+   */
+  readonly settings?: unknown;
 }
+
+/** Plain data for a signature: a function stands for its source code. */
+const toSignature = (parts: ReadonlyArray<unknown>): string =>
+  JSON.stringify(parts, (_key, value: unknown) => (typeof value === "function" ? String(value) : value));
 
 /** Builds a Filter from its type's definition and the user's options. */
 export const defineFilter = <Id extends string, V>(
   definition: FilterDefinition<V>,
   options: FilterOptions<Id, V>,
-): Filter<Id, V> => ({
-  kind: definition.kind,
-  id: options.id,
-  columnId: options.column ?? options.id,
-  codec: options.codec ?? definition.codec,
-  storage: options.storage,
-  parse: (value) => Option.getOrUndefined(Schema.decodeUnknownOption(definition.schema)(value)),
-  status: definition.options?.status ?? (() => "ready"),
-  settled: definition.options?.settled ?? (() => Promise.resolve()),
-  showSavedWhileLoading: definition.showSavedWhileLoading ?? false,
-});
+): Filter<Id, V> => {
+  const columnId = options.column ?? options.id;
+  const codec = options.codec ?? definition.codec;
+  const showSavedWhileLoading = definition.showSavedWhileLoading ?? false;
+  return {
+    kind: definition.kind,
+    id: options.id,
+    columnId,
+    codec,
+    storage: options.storage,
+    parse: (value) => Option.getOrUndefined(Schema.decodeUnknownOption(definition.schema)(value)),
+    status: definition.options?.status ?? (() => "ready"),
+    settled: definition.options?.settled ?? (() => Promise.resolve()),
+    showSavedWhileLoading,
+    signature: toSignature([
+      definition.kind,
+      options.id,
+      columnId,
+      options.storage ?? null,
+      showSavedWhileLoading,
+      codec,
+      definition.settings ?? null,
+    ]),
+  };
+};

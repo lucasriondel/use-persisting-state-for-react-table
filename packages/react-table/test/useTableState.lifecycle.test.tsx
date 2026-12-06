@@ -1,6 +1,6 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "@effect/vitest";
-import { type AnyFilter, type FilterStatus, selectFilter } from "@upsrt/filters";
+import { type AnyFilter, type Codec, type FilterStatus, numericFilter, selectFilter, textFilter } from "@upsrt/filters";
 import { useTableState } from "@upsrt/react-table";
 import * as React from "react";
 
@@ -28,5 +28,67 @@ describe("useTableState across the render lifecycle", () => {
     const { result } = renderHook(() => useTableState({ filters }), { wrapper: settleBeforeEffects });
     await act(async () => {});
     expect(result.current.filterStatus).toEqual({ status: "ready" });
+  });
+});
+
+describe("useTableState with Filters declared inline", () => {
+  const search = () => decodeURIComponent(window.location.search);
+
+  it("follows a change to a Filter's settings", () => {
+    visit("?age=50");
+    const { result, rerender } = renderHook(
+      ({ max }: { max: number }) => useTableState({ filters: [numericFilter({ id: "age", max })] }),
+      { initialProps: { max: 100 } },
+    );
+    expect(result.current.state.columnFilters).toEqual([{ id: "age", value: 50 }]);
+    rerender({ max: 40 });
+    expect(result.current.state.columnFilters).toEqual([]);
+    expect(search()).toBe("");
+  });
+
+  it("follows a Filter's codec when it is swapped for another", () => {
+    visit("?q=ADA");
+    const upperCase: Codec<string> = { encode: (value) => value.toUpperCase(), decode: (raw) => raw.toUpperCase() };
+    const asIs: Codec<string> = { encode: (value) => value, decode: (raw) => raw.toLowerCase() };
+    const { result, rerender } = renderHook(
+      ({ codec }: { codec: Codec<string> }) => useTableState({ filters: [textFilter({ id: "q", codec })] }),
+      { initialProps: { codec: upperCase } },
+    );
+    expect(result.current.state.columnFilters).toEqual([{ id: "q", value: "ADA" }]);
+    rerender({ codec: asIs });
+    expect(result.current.state.columnFilters).toEqual([{ id: "q", value: "ada" }]);
+  });
+
+  it("follows a change to a Filter's static options", () => {
+    visit("?status=archived");
+    const { result, rerender } = renderHook(
+      ({ options }: { options: ReadonlyArray<string> }) => useTableState({ filters: [selectFilter({ id: "status", options })] }),
+      { initialProps: { options: ["active", "archived"] } },
+    );
+    expect(result.current.state.columnFilters).toEqual([{ id: "status", value: "archived" }]);
+    rerender({ options: ["active"] });
+    expect(result.current.state.columnFilters).toEqual([]);
+  });
+
+  it("calls an inline async Resolver once across renders", async () => {
+    let calls = 0;
+    const { result, rerender } = renderHook(() =>
+      useTableState({
+        filters: [
+          selectFilter({
+            id: "status",
+            options: async () => {
+              calls += 1;
+              return ["active"];
+            },
+          }),
+        ],
+      }),
+    );
+    await act(async () => {});
+    rerender();
+    await act(async () => {});
+    expect(result.current.filterStatus).toEqual({ status: "ready" });
+    expect(calls).toBe(1);
   });
 });
