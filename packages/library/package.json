@@ -24,6 +24,7 @@
   "files": ["dist"],
   "scripts": {
     "build": "tsdown",
+    "prepack": "cp ../../README.md ../../LICENSE .",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run"
   },
