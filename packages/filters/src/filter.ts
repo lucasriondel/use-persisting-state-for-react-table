@@ -1,6 +1,6 @@
 import type { Codec } from "@upsrt/persistence";
 import { Option, Schema } from "effect";
-import type { FilterStatus, Options } from "./resolver.ts";
+import type { FilterStatus, ResolvedOptions } from "./resolver.ts";
 
 /** Where a Filter's value is saved: the URL's search params, or local storage. */
 export type StorageTarget = "url" | "localStorage";
@@ -70,7 +70,7 @@ export interface FilterDefinition<V> {
   /** Accepts the non-empty values of this Filter type. Internal: never in the public API. */
   readonly schema: Schema.Decoder<V>;
   /** The options `schema` checks against, when the Filter has a Resolver. */
-  readonly options?: Options<unknown>;
+  readonly options?: ResolvedOptions<unknown>;
   readonly showSavedWhileLoading?: boolean;
   /**
    * What else the factory's options set (bounds, the Resolver), as plain data

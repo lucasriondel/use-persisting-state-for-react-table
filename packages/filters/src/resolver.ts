@@ -26,7 +26,7 @@ export interface ResolverOptions {
 }
 
 /** A Resolver's options, called for and tracked lazily. */
-export interface Options<T> {
+export interface ResolvedOptions<T> {
   /** The options right now: none while an async Resolver loads or after it failed. */
   readonly current: () => ReadonlyArray<T>;
   readonly status: () => FilterStatus;
@@ -50,7 +50,7 @@ const isPromiseLike = <T>(value: ReadonlyArray<T> | PromiseLike<ReadonlyArray<T>
  * Tracks a Resolver's options. A function Resolver is detected as sync or
  * async on its first call, made the first time the options or status are read.
  */
-export const optionsOf = <T>(resolver: Resolver<T>): Options<T> => {
+export const optionsOf = <T>(resolver: Resolver<T>): ResolvedOptions<T> => {
   if (typeof resolver !== "function") {
     return { current: () => resolver, status: () => "ready", settled: () => Promise.resolve() };
   }

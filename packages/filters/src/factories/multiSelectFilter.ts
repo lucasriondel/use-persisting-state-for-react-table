@@ -1,7 +1,7 @@
 import type { Codec } from "@upsrt/persistence";
 import { Schema, SchemaGetter } from "effect";
 import { defineFilter, type Filter, type FilterOptions } from "../filter.ts";
-import { type Options, optionsOf, type Resolver, type ResolverOptions } from "../resolver.ts";
+import { type ResolvedOptions, optionsOf, type Resolver, type ResolverOptions } from "../resolver.ts";
 import { isOption, optionCodec, type SelectValue } from "./selectFilter.ts";
 
 export interface MultiSelectFilterOptions<Id extends string, V extends SelectValue>
@@ -15,7 +15,7 @@ export interface MultiSelectFilterOptions<Id extends string, V extends SelectVal
  * Saves the list as a JSON list of each option's string form, and restores
  * each string as the option with that string form.
  */
-const listCodec = <V extends SelectValue>(options: Options<V>): Codec<ReadonlyArray<V>> => {
+const listCodec = <V extends SelectValue>(options: ResolvedOptions<V>): Codec<ReadonlyArray<V>> => {
   const option = optionCodec(options);
   return {
     encode: (values) => JSON.stringify(values.map(option.encode)),
