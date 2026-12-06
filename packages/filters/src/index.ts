@@ -1,2 +1,5 @@
-// Public entry of @upsrt/filters. Exports land here as the rewrite progresses.
-export {};
+// Public entry of @upsrt/filters: the table-agnostic Filters core.
+// Plain TypeScript API; Effect stays internal (ADR 0001).
+export type { Codec } from "@upsrt/persistence";
+export type { Filter, FilterOptions } from "./filter.ts";
+export { type TextFilterOptions, textFilter } from "./factories/textFilter.ts";
