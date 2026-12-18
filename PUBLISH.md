@@ -27,9 +27,10 @@ at build time, so Changesets never versions or publishes them.
 
 ## Setup
 
-- **`NPM_TOKEN` secret**: an npm automation (or granular, publish-only) token
-  for `use-persisting-state-for-react-table`, under Settings, Secrets and
-  variables, Actions.
+- **npm trusted publisher**: on npmjs.com, in the settings of
+  `use-persisting-state-for-react-table`, set the GitHub Actions trusted
+  publisher to this repository and the workflow file `release.yml`. Publishing
+  uses OIDC, so no `NPM_TOKEN` secret is needed.
 - **Workflow permissions**: Settings, Actions, General: "Read and write
   permissions" and "Allow GitHub Actions to create and approve pull requests",
   so the workflow can open the version pull request and push tags.
@@ -53,7 +54,7 @@ The code side of the 1.0.0 release is ready (`.changeset/one-point-oh.md`
 bumps the package to `1.0.0`). These steps are left to the owner:
 
 1. **Merge** the release-prep pull request (`rewrite/filters` into `main`),
-   after adding the `NPM_TOKEN` secret and the workflow permissions above.
+   after setting up the trusted publisher and the workflow permissions above.
 2. **Release via Changesets**: merge the "Release: version packages" pull
    request the workflow opens. It publishes `use-persisting-state-for-react-table@1.0.0`.
    Check https://www.npmjs.com/package/use-persisting-state-for-react-table.
