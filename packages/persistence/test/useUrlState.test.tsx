@@ -119,6 +119,23 @@ describe("useUrlState", () => {
     expect(search()).toBe("?q=\"shoes\"&other=x");
   });
 
+  it("clears only its declared keys without a namespace", () => {
+    visit("?utm_source=x&tab=2&page=3&tags=a,b");
+    const { result } = renderHook(() => useUrlState<Search & { tags?: string[] }>({ page: 1 }, { codecs: { tags: csv } }));
+    act(() => result.current[1].clear());
+    expect(result.current[0]).toEqual({ page: 1, tab: 2 });
+    expect(search()).toBe("?utm_source=x&tab=2");
+  });
+
+  it("replaces the state without touching other params when it has no namespace", () => {
+    visit("?utm_source=x&tab=2&page=3");
+    const { result } = renderHook(() => useUrlState<Search>({ page: 1, q: "none" }));
+    act(() => result.current[1].setState({ q: "hat" }));
+    expect(search()).toBe("?utm_source=x&tab=2&q=\"hat\"");
+    act(() => result.current[1].setState((previous) => ({ ...previous, page: 4 })));
+    expect(search()).toBe("?utm_source=x&tab=2&q=\"hat\"&page=4");
+  });
+
   it("reads and writes only its namespace's params", () => {
     visit("?page=9&f.page=3");
     const { result } = renderHook(() => useUrlState<Search>({}, { namespace: "f" }));

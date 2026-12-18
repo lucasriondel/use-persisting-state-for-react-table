@@ -26,6 +26,7 @@ export const urlStore = (namespace: string | undefined, history: HistoryMode): E
   const prefix = namespace === undefined ? "" : `${namespace}.`;
 
   return {
+    shared: namespace === undefined,
     subscribe,
     getSnapshot: () => window.location.search,
     getServerSnapshot: () => "",

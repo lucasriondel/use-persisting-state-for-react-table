@@ -11,4 +11,10 @@ export interface EntryStore<Snapshot> {
   readonly read: (snapshot: Snapshot) => Readonly<Record<string, string>>;
   /** Sets entries; `undefined` deletes one. Notifies subscribers. */
   readonly write: (changes: Readonly<Record<string, string | undefined>>) => void;
+  /**
+   * Whether the store also holds entries the hook does not own, such as the
+   * URL's search params without a namespace. Replacing or clearing the state
+   * then only deletes the keys the hook declares (a default or a codec).
+   */
+  readonly shared?: boolean;
 }

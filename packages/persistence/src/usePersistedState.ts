@@ -76,9 +76,18 @@ export const usePersistedState = <T extends Record<string, unknown>, Snapshot>(
       store.write(changes);
     };
 
-    const replace = (next: Record<string, unknown>) => {
+    // Keys to reset when replacing the state: every stored key when the store
+    // is the hook's own, only the declared ones when it is shared with others.
+    const resettable = (): ReadonlyArray<string> => {
       const stored = Object.keys(store.read(store.getSnapshot()));
-      apply({ ...Object.fromEntries(stored.map((key) => [key, undefined])), ...next });
+      if (store.shared !== true) return stored;
+      const { defaults, codecs } = configRef.current;
+      const declared = new Set([...Object.keys(resolveDefaults(defaults)), ...Object.keys(codecs)]);
+      return stored.filter((key) => declared.has(key));
+    };
+
+    const replace = (next: Record<string, unknown>) => {
+      apply({ ...Object.fromEntries(resettable().map((key) => [key, undefined])), ...next });
     };
 
     return {
