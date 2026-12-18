@@ -113,9 +113,11 @@ kept in memory only. A list of Filters declared inline in the component is
 fine: the hook keeps each Filter from one render to the next while its
 declaration (id, column, storage, codec, bounds, options) is the same, and
 follows a change to it. Functions (codecs, Resolvers) are compared by their
-source code: swapping one for another is followed, but an inline function that
-reads other variables over time is not. Declare such a Filter outside the
-component, or give it a different `id` when its function changes.
+source code, so an inline async Resolver is not called again every render:
+swapping one for another is followed, but an inline function that reads other
+variables over time is not. List those variables in the Filter's `deps`, e.g.
+`selectFilter({ id: "user", options: () => fetchUsers(teamId), deps: [teamId] })`:
+a change to them builds the Filter anew.
 
 ## Filter factories
 
@@ -127,6 +129,7 @@ Every factory takes these options:
 | `column`  | The column this Filter drives, when it is not the column named `id`. |
 | `codec`   | Replaces the built-in codec (see [Codecs](#codecs)).                 |
 | `storage` | `"url"` or `"localStorage"`, overriding the list's default.          |
+| `deps`    | Values its inline functions read, e.g. `[teamId]`: a change rebuilds it. |
 
 Factories describe valid values only, never UI settings. A value outside the
 bounds is rejected, never clamped.
@@ -361,6 +364,9 @@ export function usePageState() {
 | `codecs`    | none        | A codec per key; keys without one are saved as JSON.            |
 | `namespace` | none        | Prefix for the search params, then named `${namespace}.${key}`. |
 | `history`   | `"replace"` | Whether a write replaces the history entry or pushes a new one. |
+
+Without a `namespace`, `setState` and `clear` reset only the keys that have a
+default or a codec, so other search params are kept.
 
 `useLocalStorageState(defaults, options)` keeps the whole object under one
 local storage key, as JSON:

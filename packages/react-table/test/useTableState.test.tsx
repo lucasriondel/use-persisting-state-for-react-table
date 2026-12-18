@@ -322,6 +322,32 @@ describe("useTableState with an async Resolver", () => {
     expect(search()).toBe("?status=active");
   });
 
+  it("saves a value edited while the options load, unchecked, and checks it once they load", async () => {
+    visit(`?teams=${encodeURIComponent('["a","b"]')}`);
+    const options = deferred<ReadonlyArray<string>>();
+    const filter = multiSelectFilter({ id: "teams", options: () => options.promise, showSavedWhileLoading: true });
+    const { result } = renderHook(() => useTableState({ filters: [filter] }));
+    expect(result.current.state.columnFilters).toEqual([{ id: "teams", value: ["a", "b"] }]);
+    act(() => result.current.onColumnFiltersChange([{ id: "teams", value: ["a"] }]));
+    expect(search()).toBe('?teams=["a"]');
+    expect(result.current.state.columnFilters).toEqual([{ id: "teams", value: ["a"] }]);
+    await act(async () => {
+      options.resolve(["a", "b"]);
+      await filter.settled();
+    });
+    expect(result.current.state.columnFilters).toEqual([{ id: "teams", value: ["a"] }]);
+    expect(search()).toBe('?teams=["a"]');
+  });
+
+  it("removes a value cleared while the options load", () => {
+    visit(`?teams=${encodeURIComponent('["a"]')}`);
+    const options = deferred<ReadonlyArray<string>>();
+    const filter = multiSelectFilter({ id: "teams", options: () => options.promise, showSavedWhileLoading: true });
+    const { result } = renderHook(() => useTableState({ filters: [filter] }));
+    act(() => result.current.onColumnFiltersChange([{ id: "teams", value: [] }]));
+    expect(search()).toBe("");
+  });
+
   it("does not update after unmounting", async () => {
     const { filter, options } = statusFilter();
     const { unmount } = renderHook(() => useTableState({ filters: [filter] }));
@@ -331,6 +357,53 @@ describe("useTableState with an async Resolver", () => {
       await filter.settled();
     });
     expect(filter.status()).toBe("ready");
+  });
+});
+
+describe("useTableState with a sync function Resolver", () => {
+  it("keeps a saved value while the Resolver returns no options, then checks it once it returns some", () => {
+    visit("?tab=details&status=open");
+    let data: ReadonlyArray<string> | undefined;
+    const filters = [selectFilter({ id: "status", options: () => data ?? [] })];
+    const { result, rerender } = renderHook(() => useTableState({ filters }));
+    expect(result.current.state.columnFilters).toEqual([]);
+    expect(search()).toBe("?tab=details&status=open");
+    data = ["open", "closed"];
+    rerender();
+    expect(result.current.state.columnFilters).toEqual([{ id: "status", value: "open" }]);
+    expect(search()).toBe("?tab=details&status=open");
+  });
+
+  it("drops a saved value missing from the options once the Resolver returns some", () => {
+    visit("?status=archived");
+    let data: ReadonlyArray<string> = [];
+    const filters = [selectFilter({ id: "status", options: () => data })];
+    const { rerender } = renderHook(() => useTableState({ filters }));
+    expect(search()).toBe("?status=archived");
+    data = ["open"];
+    rerender();
+    expect(search()).toBe("");
+  });
+
+  it("checks the applied value again when the Resolver returns other options", () => {
+    visit(`?teams=${encodeURIComponent('["a","b"]')}`);
+    let data: ReadonlyArray<string> = ["a", "b"];
+    const filters = [multiSelectFilter({ id: "teams", options: () => data })];
+    const { result, rerender } = renderHook(() => useTableState({ filters }));
+    expect(result.current.state.columnFilters).toEqual([{ id: "teams", value: ["a", "b"] }]);
+    data = ["a"];
+    rerender();
+    expect(result.current.state.columnFilters).toEqual([{ id: "teams", value: ["a"] }]);
+    expect(search()).toBe('?teams=["a"]');
+  });
+
+  it("keeps the column filters stable across renders while the options stay the same", () => {
+    visit("?status=open");
+    const filters = [selectFilter({ id: "status", options: () => ["open"] })];
+    const { result, rerender } = renderHook(() => useTableState({ filters }));
+    const first = result.current.state.columnFilters;
+    rerender();
+    expect(result.current.state.columnFilters).toBe(first);
   });
 });
 

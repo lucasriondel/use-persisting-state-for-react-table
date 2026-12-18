@@ -19,6 +19,15 @@ describe("a Filter's signature", () => {
     expect(dateRangeFilter({ id: "d", maxDays: 7 }).signature).not.toBe(dateRangeFilter({ id: "d", maxDays: 8 }).signature);
   });
 
+  it("changes with the deps, not with an inline function's captured values", () => {
+    const usersOf = (teamId: number) => selectFilter({ id: "user", options: async () => [`team-${teamId}`] });
+    expect(usersOf(1).signature).toBe(usersOf(2).signature);
+    const withDeps = (teamId: number) =>
+      selectFilter({ id: "user", options: async () => [`team-${teamId}`], deps: [teamId] });
+    expect(withDeps(1).signature).not.toBe(withDeps(2).signature);
+    expect(withDeps(1).signature).toBe(withDeps(1).signature);
+  });
+
   it("changes when the codec is swapped for another", () => {
     const lowerCase = { encode: (value: string) => value.toLowerCase(), decode: (raw: string) => raw };
     expect(textFilter({ id: "q", codec: lowerCase }).signature).not.toBe(textFilter({ id: "q" }).signature);

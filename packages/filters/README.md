@@ -40,7 +40,8 @@ public types (ADR 0001). No per-row matching (ADR 0002).
   passes its options along, with nothing to forward by hand.
 - Every `Filter` has a `signature`: plain data summing up its declaration
   (kind, id, column, storage, codec, and the factory's `settings` such as
-  bounds or the Resolver; functions stand for their source code). The adapter
+  bounds or the Resolver; functions stand for their source code; the user's
+  `deps` stand for the values those functions read). The adapter
   keeps a Filter from one render to the next while its signature is the same.
   A factory whose options change what `parse` accepts passes them to
   `defineFilter` as `settings`.

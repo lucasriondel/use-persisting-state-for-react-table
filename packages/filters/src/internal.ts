@@ -49,7 +49,10 @@ export const storageCodec = <V>(filter: Filter<string, V>): Codec<V | SavedStrin
  * `undefined` when nothing is saved). The saved string is read through the
  * Filter's codec and checked by its `parse` step. While the options are not
  * ready, it is left unchecked and never stale: no value, or, when the Filter
- * shows saved values while loading, the value its codec reads.
+ * shows saved values while loading, the value its codec reads. While a
+ * Resolver supplies no options (e.g. a sync function returning `[]` until its
+ * data arrives), the value is not applied but never stale either, so storage
+ * keeps it until there are options to check it against.
  */
 export const restore = <V>(filter: Filter<string, V>, saved: unknown): Restored<V> => {
   if (!(saved instanceof SavedString)) return { value: undefined, stale: false };
@@ -57,5 +60,6 @@ export const restore = <V>(filter: Filter<string, V>, saved: unknown): Restored<
     return { value: filter.showSavedWhileLoading ? decode(filter, saved.raw) : undefined, stale: false };
   }
   const value = filter.parse(decode(filter, saved.raw));
+  if (value === undefined && filter.options?.().length === 0) return { value, stale: false };
   return { value, stale: value === undefined || filter.codec.encode(value) !== saved.raw };
 };

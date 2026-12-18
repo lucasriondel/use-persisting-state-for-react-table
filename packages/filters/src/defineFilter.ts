@@ -17,12 +17,17 @@ export interface FilterDefinition<V> {
   readonly options?: ResolvedOptions<unknown>;
   /**
    * What else the factory's options set (bounds, the Resolver), as plain data
-   * for the Filter's `signature`. Functions in it stand for their source code.
+   * for the Filter's `signature`. Functions in it stand for their source code;
+   * the values they read from outside come from the user's `deps`.
    */
   readonly settings?: unknown;
 }
 
-/** Plain data for a signature: a function stands for its source code. */
+/**
+ * Plain data for a signature: a function stands for its source code, not its
+ * identity, so an inline function rebuilt every render keeps the signature.
+ * What its closure reads is not seen: the user lists it in `deps`.
+ */
 const toSignature = (parts: ReadonlyArray<unknown>): string =>
   JSON.stringify(parts, (_key, value: unknown) => (typeof value === "function" ? String(value) : value));
 
@@ -44,6 +49,7 @@ export const defineFilter = <Id extends string, V>(
     parse: (value) => Option.getOrUndefined(Schema.decodeUnknownOption(definition.schema)(value)),
     status: definition.options?.status ?? (() => "ready"),
     settled: definition.options?.settled ?? (() => Promise.resolve()),
+    ...(definition.options === undefined ? {} : { options: definition.options.current }),
     showSavedWhileLoading,
     signature: toSignature([
       definition.kind,
@@ -53,6 +59,7 @@ export const defineFilter = <Id extends string, V>(
       showSavedWhileLoading,
       codec,
       definition.settings ?? null,
+      options.deps ?? null,
     ]),
   };
 };

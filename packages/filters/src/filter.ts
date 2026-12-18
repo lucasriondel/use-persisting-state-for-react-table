@@ -43,13 +43,20 @@ export interface Filter<Id extends string = string, V = unknown> {
   readonly status: () => FilterStatus;
   /** Settles (never rejects) once `status()` is no longer `"loading"`. */
   readonly settled: () => Promise<void>;
+  /**
+   * The options right now, when a Resolver supplies them: none while an async
+   * Resolver loads or after it failed. A sync function Resolver is called again.
+   */
+  readonly options?: () => ReadonlyArray<unknown>;
   /** Whether saved values are shown before the options load, unchecked. */
   readonly showSavedWhileLoading: boolean;
   /**
    * Sums up how the Filter was declared: its id, column, storage, codec and
    * factory settings (bounds, options). Two Filters with the same signature
    * behave the same, so the adapter keeps the first one. Functions (codecs,
-   * Resolvers) are compared by their source code.
+   * Resolvers) are compared by their source code, not by reference, so an
+   * inline async Resolver is not called again every render; the values they
+   * read from outside are compared through the `deps` option.
    */
   readonly signature: string;
 }
@@ -71,4 +78,13 @@ export interface FilterOptions<Id extends string, V> {
   readonly codec?: Codec<V>;
   /** Where the value is saved, overriding the filter list's default. */
   readonly storage?: StorageTarget;
+  /**
+   * The values the Filter's functions (Resolver, codec) read from outside,
+   * e.g. `[teamId]` for `options: () => fetchUsers(teamId)`. Functions are
+   * compared by their source code, so an inline function reading a variable
+   * that changes is not seen as changed: list that variable here, and a
+   * change to it builds the Filter anew (an async Resolver is called again,
+   * saved values are checked against the new options). Compared as JSON.
+   */
+  readonly deps?: ReadonlyArray<unknown>;
 }

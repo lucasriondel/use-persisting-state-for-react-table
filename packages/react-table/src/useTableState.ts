@@ -62,16 +62,55 @@ const codecsOf = (filters: ReadonlyArray<AnyFilter>): Codecs<Saved> =>
 const valueOf = (state: ColumnFiltersState, filter: AnyFilter): unknown =>
   state.find((entry) => entry.id === filter.columnId)?.value;
 
+/** Whether a value set on a column holds nothing: no value, a blank string or an empty list. */
+const isEmpty = (value: unknown): boolean =>
+  value === undefined || value === null || value === "" || (Array.isArray(value) && value.length === 0);
+
+/**
+ * The value to save for a Filter whose options are not ready: its `parse` step
+ * would check it against no options and drop it, so it is saved unchecked, and
+ * checked once the options load. A value its codec cannot save is dropped.
+ */
+const uncheckedValue = (filter: AnyFilter, value: unknown): unknown => {
+  if (isEmpty(value)) return undefined;
+  try {
+    filter.codec.encode(value);
+    return value;
+  } catch {
+    return undefined;
+  }
+};
+
 /**
  * The values of the given Filters, read from the next column filters. A Filter
  * whose options are not ready cannot check its value: it is left out, so its
- * saved value stays as is, unless this change touches it.
+ * saved value stays as is, unless this change touches it, and is then saved
+ * unchecked.
  */
 const valuesOf = (filters: ReadonlyArray<AnyFilter>, previous: ColumnFiltersState, next: ColumnFiltersState): Saved =>
   Object.fromEntries(
-    filters
-      .filter((filter) => filter.status() === "ready" || valueOf(next, filter) !== valueOf(previous, filter))
-      .map((filter) => [filter.id, filter.parse(valueOf(next, filter))]),
+    filters.flatMap((filter) => {
+      const value = valueOf(next, filter);
+      if (filter.status() === "ready") return [[filter.id, filter.parse(value)]];
+      return value === valueOf(previous, filter) ? [] : [[filter.id, uncheckedValue(filter, value)]];
+    }),
+  );
+
+/**
+ * A key that changes only when what the Filters make of their saved strings
+ * changes: each Filter's value, as its codec saves it, and whether it is stale.
+ */
+const restoredKey = (restored: Readonly<Record<string, Restored<unknown>>>, filters: ReadonlyArray<AnyFilter>): string =>
+  JSON.stringify(
+    filters.map((filter) => {
+      const entry = restored[filter.id];
+      if (entry === undefined || entry.value === undefined) return [filter.id, entry?.stale ?? false, null];
+      try {
+        return [filter.id, entry.stale, filter.codec.encode(entry.value)];
+      } catch {
+        return [filter.id, entry.stale, entry.value];
+      }
+    }),
   );
 
 /**
@@ -153,15 +192,16 @@ export function useTableState<const Filters extends ReadonlyArray<AnyFilter> = [
   );
 
   // What each Filter makes of its saved string; a string saved while its
-  // options were loading is checked once they load. Worked out from this
+  // options were loading is checked once they load. Worked out again each
+  // render, since a sync Resolver can return other options at any time, and
+  // kept stable while the outcome stays the same. Worked out from this
   // render's inputs only, so a render React discards leaves nothing behind.
-  const restored = React.useMemo((): Readonly<Record<string, Restored<unknown>>> => {
-    const saved: ByTarget<Saved> = { url: urlSaved, localStorage: localSaved };
-    return Object.fromEntries(
-      targets.flatMap((target) => groups[target].map((filter) => [filter.id, restore(filter, saved[target][filter.id])])),
-    );
-    // `filterStatus` too: a pending value is checked once its options load.
-  }, [groups, urlSaved, localSaved, filterStatus]);
+  const saved: ByTarget<Saved> = { url: urlSaved, localStorage: localSaved };
+  const restoredNow: Readonly<Record<string, Restored<unknown>>> = Object.fromEntries(
+    targets.flatMap((target) => groups[target].map((filter) => [filter.id, restore(filter, saved[target][filter.id])])),
+  );
+  const restoredSignature = restoredKey(restoredNow, filters);
+  const restored = React.useMemo(() => restoredNow, [groups, restoredSignature]);
 
   const values = React.useMemo(
     (): Saved => Object.fromEntries(Object.entries(restored).map(([id, { value }]) => [id, value])),
