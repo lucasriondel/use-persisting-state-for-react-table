@@ -1,4 +1,4 @@
-import { expect, Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 /**
  * Waits for data to finish loading by checking that the loading indicator disappears
