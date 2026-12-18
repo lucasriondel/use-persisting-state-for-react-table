@@ -6,11 +6,16 @@ import type { EntryStore } from "../store.ts";
 // same key in this tab are notified by the store itself; other tabs are
 // followed through the `storage` event. When local storage cannot be used
 // (disabled, full, private mode), entries live in memory for this page.
+// Values under the key that are not strings (written by older versions or
+// other code) are not readable as entries but are kept on write.
 
-const Entries = Schema.fromJsonString(Schema.Record(Schema.String, Schema.String));
-const decodeEntries = Schema.decodeUnknownOption(Entries);
+const Saved = Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown));
+const decodeSaved = Schema.decodeUnknownOption(Saved);
 
-const memory = new Map<string, string>();
+const memory = new Map<string, string | null>();
+// Keys whose last write failed in local storage: they are read from memory
+// until a later write to local storage succeeds.
+const inMemory = new Set<string>();
 const listeners = new Map<string, Set<() => void>>();
 
 const notify = (key: string) => {
@@ -18,6 +23,7 @@ const notify = (key: string) => {
 };
 
 const readRaw = (key: string): string | null => {
+  if (inMemory.has(key)) return memory.get(key) ?? null;
   try {
     return window.localStorage.getItem(key);
   } catch {
@@ -29,9 +35,11 @@ const writeRaw = (key: string, raw: string | null) => {
   try {
     if (raw === null) window.localStorage.removeItem(key);
     else window.localStorage.setItem(key, raw);
+    inMemory.delete(key);
+    memory.delete(key);
   } catch {
-    if (raw === null) memory.delete(key);
-    else memory.set(key, raw);
+    inMemory.add(key);
+    memory.set(key, raw);
   }
 };
 
@@ -52,8 +60,17 @@ const subscribe = (key: string, listener: () => void): (() => void) => {
   };
 };
 
-const read = (raw: string | null): Readonly<Record<string, string>> =>
-  raw === null ? {} : Option.getOrElse(decodeEntries(raw), () => ({}));
+/** Everything saved under the key, whatever the type of each value. */
+const saved = (raw: string | null): Readonly<Record<string, unknown>> =>
+  raw === null ? {} : Option.getOrElse(decodeSaved(raw), () => ({}));
+
+const read = (raw: string | null): Readonly<Record<string, string>> => {
+  const entries: Record<string, string> = {};
+  for (const [name, value] of Object.entries(saved(raw))) {
+    if (typeof value === "string") entries[name] = value;
+  }
+  return entries;
+};
 
 /** One local storage key, holding a JSON object of entries, as an entry store. */
 export const localStorageStore = (key: string): EntryStore<string | null> => ({
@@ -62,7 +79,7 @@ export const localStorageStore = (key: string): EntryStore<string | null> => ({
   getServerSnapshot: () => null,
   read,
   write: (changes) => {
-    const entries: Record<string, string> = { ...read(readRaw(key)) };
+    const entries: Record<string, unknown> = { ...saved(readRaw(key)) };
     for (const [name, value] of Object.entries(changes)) {
       if (value === undefined) delete entries[name];
       else entries[name] = value;
